@@ -1,31 +1,45 @@
-// 自動核准:低風險的 PR 通過檢查與 Claude 審查後直接合併,其餘留言請使用者看。
+// 自動核准:低風險的 PR 通過驗證與 Claude 審查後直接合併,其餘留言請使用者看。
 // 由 .github/workflows/auto-merge.yml 執行,永遠使用 main 上的版本,PR 無法修改審它自己的規則。
 //   node flow/scripts/approve.mjs check    判斷這個 PR 能不能自動核准
 //   node flow/scripts/approve.mjs finish   依審查結果合併或留言
 import { execFileSync } from "node:child_process";
 import { appendFileSync, readFileSync } from "node:fs";
-import { pathToFileURL } from "node:url";
 
-// 核准規則本身,以及會改變 Claude 行為的檔案,一律由人看;專案設定不能取消
-const ALWAYS_HUMAN = [".github/", ".claude/", ".claude-plugin/", "flow/", "CLAUDE.md", "AGENTS.md", ".mcp.json"];
+// 核准規則本身,以及會改變 Claude 或審查方式的檔案,一律由人看;專案設定不能取消
+const ALWAYS_HUMAN = [
+  ".github/",
+  "flow/",
+  ".claude-plugin/",
+  "**/.claude/",
+  "CLAUDE.md",
+  "CLAUDE.local.md",
+  "AGENTS.md",
+  ".mcp.json",
+  ".gitattributes",
+  ".gitmodules",
+];
 const HOLD_LABEL = "hold"; // 使用者在 PR 加上這個標籤,就不會自動合併
 
-// 規則寫法:結尾是 / 代表整個資料夾;完全沒有 / 代表任何位置的同名檔案;其他是完整路徑。
+// 規則寫法:
+//   backend/auth/      這個資料夾裡的所有檔案
+//   **/.claude/        任何位置的同名資料夾
+//   CLAUDE.md          任何位置的同名檔案
+//   scripts/verify.mjs 完整路徑
 export function matches(rule, path) {
   const [r, p] = [rule.toLowerCase(), path.toLowerCase()];
+  if (r.startsWith("**/")) return `/${p}`.includes(r.slice(2));
   if (r.endsWith("/")) return p.startsWith(r);
   if (!r.includes("/")) return p.split("/").pop() === r;
   return p === r;
 }
 
-// 回傳 action:review(交給 Claude 審查)、human(需要人看)、skip(現在不處理)。
-export function evaluate({ policy, pr, files, sha }) {
+// 回傳 action:review(驗證後交給 Claude 審查)、human(需要人看)、skip(現在不處理)。
+export function evaluate({ policy, pr, files }) {
   const result = (action, ...reasons) => ({ action, reasons });
   if (pr.state !== "open") return result("skip", "PR 已關閉");
   if (pr.draft) return result("skip", "還是草稿");
-  if (pr.head.sha !== sha) return result("skip", "有更新的提交,等下一次檢查");
   if (pr.base.ref !== pr.base.repo.default_branch) return result("skip", `目標是 ${pr.base.ref},不是主分支`);
-  if (pr.labels.some((label) => label.name === HOLD_LABEL)) return result("skip", `有 ${HOLD_LABEL} 標籤`);
+  if (pr.labels.some((label) => label.name.toLowerCase() === HOLD_LABEL)) return result("skip", `有 ${HOLD_LABEL} 標籤`);
 
   const rules = policy?.needsHuman;
   if (!Array.isArray(rules) || rules.some((rule) => typeof rule !== "string" || !rule)) {
@@ -42,54 +56,67 @@ export function evaluate({ policy, pr, files, sha }) {
 
 // 審查結果缺少或看不懂時,一律當作不能合併。
 export function readReview(text) {
+  let review;
   try {
-    const review = JSON.parse(text);
-    if (["PASS", "FAIL", "BLOCKED"].includes(review?.verdict)) return { summary: "", findings: [], ...review };
+    review = JSON.parse(text);
   } catch {
-    // 往下回傳 BLOCKED
+    review = null;
   }
-  return { verdict: "BLOCKED", summary: "沒有取得審查結果。請確認 repo 已設定 `CLAUDE_CODE_OAUTH_TOKEN`。", findings: [] };
+  if (!["PASS", "FAIL", "BLOCKED"].includes(review?.verdict)) {
+    const summary = "沒有取得審查結果。請確認已設定 `CLAUDE_CODE_OAUTH_TOKEN`,或查看 Actions 的紀錄。";
+    return { verdict: "BLOCKED", summary, findings: [] };
+  }
+  const findings = Array.isArray(review.findings) ? review.findings : [];
+  // 結論和問題清單互相矛盾時,以問題為準
+  const contradicts = review.verdict === "PASS" && findings.some((f) => f.severity === "高");
+  return { summary: review.summary ?? "", findings, verdict: contradicts ? "FAIL" : review.verdict };
 }
 
 export function reviewComment({ verdict, summary, findings }) {
-  const title = { FAIL: "Claude 審查沒有通過", BLOCKED: "Claude 無法完成審查,需要你看" }[verdict];
+  const title = {
+    PASS: "Claude 審查通過,已自動合併",
+    FAIL: "Claude 審查沒有通過",
+    BLOCKED: "Claude 無法完成審查,需要你看",
+  }[verdict];
   const list = findings.map((f) => `- **${f.severity}** \`${f.file}${f.line ? `:${f.line}` : ""}\`:${f.problem}`);
-  return [`### ${title}`, summary, ...list].filter(Boolean).join("\n\n");
+  return [`### ${title}`, summary, list.join("\n")].filter(Boolean).join("\n\n");
 }
 
 // gh 由外部傳入,測試時才能換成假的 GitHub。
 export function run(command, env, gh, policy) {
-  const { GITHUB_REPOSITORY: repo, HEAD_SHA: sha } = env;
-  const api = (path, ...options) => JSON.parse(gh(["api", ...options, path]));
+  const { GITHUB_REPOSITORY: repo, PR_NUMBER: number, HEAD_SHA: reviewed } = env;
+  const api = (path, ...options) => JSON.parse(gh(["api", ...options, `repos/${repo}/pulls/${path}`]));
   // 只留一則留言並持續更新,不洗版
-  const comment = (number, body) =>
-    gh(["pr", "comment", String(number), "--repo", repo, "--edit-last", "--create-if-none", "--body-file", "-"], body);
+  const comment = (body) =>
+    gh(["pr", "comment", number, "--repo", repo, "--edit-last", "--create-if-none", "--body-file", "-"], body);
 
-  const found = api(`repos/${repo}/commits/${sha}/pulls`).find((p) => p.state === "open" && p.head.sha === sha);
-  if (!found) return { action: "skip", reasons: ["這次提交沒有對應的 PR"] };
-  const pr = api(`repos/${repo}/pulls/${found.number}`);
-  const files = api(`repos/${repo}/pulls/${pr.number}/files?per_page=100`, "--paginate", "--slurp").flat();
-  const decision = evaluate({ policy, pr, files, sha });
+  const pr = api(number);
+  const files = api(`${number}/files?per_page=100`, "--paginate", "--slurp").flat();
+  const decision = { ...evaluate({ policy, pr, files }), head: pr.head.sha };
 
   if (command === "check" && decision.action === "human") {
-    comment(pr.number, `### 這個 PR 需要你看過再合併\n\n${decision.reasons.map((r) => `- ${r}`).join("\n")}`);
+    comment(`### 這個 PR 需要你看過再合併\n\n${decision.reasons.map((r) => `- ${r}`).join("\n")}`);
   }
   if (command === "finish" && decision.action === "review") {
+    if (pr.head.sha !== reviewed) return { ...decision, action: "skip", reasons: ["審查後又有新提交,等下一次"] };
     const review = readReview(env.REVIEW);
     if (review.verdict === "PASS") {
-      // 指定提交編號:審查之後若又有新提交,GitHub 會拒絕合併
-      gh(["pr", "merge", String(pr.number), "--repo", repo, "--squash", "--match-head-commit", sha]);
-    } else {
-      comment(pr.number, reviewComment(review));
+      // 指定提交編號:若在這一刻又有新提交,GitHub 會拒絕合併
+      gh(["pr", "merge", number, "--repo", repo, "--squash", "--match-head-commit", reviewed]);
+      // Actions 自己合併時不會觸發 push 的驗證,所以要主動要求
+      gh(["workflow", "run", "verify.yml", "--repo", repo, "--ref", pr.base.ref]);
     }
+    if (review.verdict !== "PASS" || review.findings.length) comment(reviewComment(review));
   }
   return decision;
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const gh = (args, input) => execFileSync("gh", args, { encoding: "utf8", input, stdio: ["pipe", "pipe", "inherit"] });
+// 被測試匯入時 import.meta.main 是 false,不會執行
+if (import.meta.main) {
+  const gh = (args, input) =>
+    execFileSync("gh", args, { encoding: "utf8", input, stdio: ["pipe", "pipe", "inherit"], maxBuffer: 64 * 1024 * 1024 });
   const policy = JSON.parse(readFileSync(".github/approval.json", "utf8"));
-  const { action, reasons } = run(process.argv[2], process.env, gh, policy);
+  const { action, reasons, head } = run(process.argv[2], process.env, gh, policy);
   console.log([action, ...reasons].join("\n"));
-  if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `action=${action}\n`);
+  if (process.argv[2] === "check") appendFileSync(process.env.GITHUB_OUTPUT, `action=${action}\nhead=${head}\n`);
 }

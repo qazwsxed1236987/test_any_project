@@ -1,10 +1,25 @@
 {
   "needsHuman": [
-    "scripts/verify.mjs",
     "docs/SECURITY.md",
+    "scripts/verify.mjs",
+    "frontend/package.json",
+    "frontend/package-lock.json",
+    "frontend/vite.config.js",
+    "backend/go.mod",
+    "backend/go.sum",
+    "backend/cmd/server/",
+    "backend/internal/config/",
     "backend/internal/auth/",
     "backend/internal/backup/",
     "backend/internal/tlscert/",
+    "backend/internal/domain/user.go",
+    "backend/internal/service/auth.go",
+    "backend/internal/service/service.go",
+    "backend/internal/httpapi/auth.go",
+    "backend/internal/httpapi/middleware.go",
+    "backend/internal/httpapi/router.go",
+    "backend/internal/store/sqlite/db.go",
+    "backend/internal/store/sqlite/users.go",
     "backend/internal/store/sqlite/migrations/"
   ]
 }

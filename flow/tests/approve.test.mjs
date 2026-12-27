@@ -1,13 +1,16 @@
 // 執行:node --test "flow/tests/*.test.mjs"
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
 import { evaluate, matches, readReview, reviewComment, run } from "../scripts/approve.mjs";
 
-const policy = JSON.parse(readFileSync(new URL("../../.github/approval.json", import.meta.url), "utf8"));
+const root = fileURLToPath(new URL("../..", import.meta.url));
+const policy = JSON.parse(readFileSync(`${root}/.github/approval.json`, "utf8"));
 const sha = "abc";
 
-function decide(paths, change = {}, rules = policy) {
+function pullRequest(paths, change = {}) {
   const files = paths.map((p) => (typeof p === "string" ? { filename: p } : p));
   const pr = {
     state: "open",
@@ -18,32 +21,60 @@ function decide(paths, change = {}, rules = policy) {
     base: { ref: "main", repo: { default_branch: "main" } },
     ...change,
   };
-  return evaluate({ policy: rules, pr, files, sha }).action;
+  return { pr, files };
 }
+const decide = (paths, change, rules = policy) => evaluate({ policy: rules, ...pullRequest(paths, change) }).action;
 
 test("一般修改交給 Claude 審查", () => {
   assert.equal(decide(["README.md"]), "review");
   assert.equal(decide(["frontend/src/views/OrderView.vue", "backend/internal/service/orders.go"]), "review");
 });
 
-test("核准規則與會影響 Claude 的檔案一定要人看,專案設定不能取消", () => {
+test("會影響核准規則、Claude 或審查方式的檔案一定要人看,專案設定不能取消", () => {
   const paths = [
     ".github/approval.json",
-    ".github/workflows/auto-merge.yml",
     ".GitHub/workflows/x.yml",
     "flow/hooks/guard.mjs",
     ".claude/settings.json",
+    "backend/.claude/rules/x.md",
     "CLAUDE.md",
     "backend/CLAUDE.md",
+    "backend/CLAUDE.local.md",
     "frontend/.mcp.json",
+    "backend/.gitattributes",
+    ".gitmodules",
   ];
   for (const path of paths) assert.equal(decide([path], {}, { needsHuman: [] }), "human", path);
 });
 
-test("專案指定的高風險檔案要人看", () => {
-  assert.equal(decide(["backend/internal/store/sqlite/migrations/003_tax_id.sql"]), "human");
-  assert.equal(decide(["backend/internal/auth/password.go"]), "human");
-  assert.equal(decide(["scripts/verify.mjs"]), "human");
+test("登入、加密、備份、資料庫結構、相依與驗證方式要人看", () => {
+  const paths = [
+    "backend/internal/store/sqlite/migrations/003_tax_id.sql",
+    "backend/internal/auth/password.go",
+    "backend/internal/service/auth.go",
+    "backend/internal/httpapi/auth.go",
+    "backend/internal/httpapi/router.go",
+    "backend/internal/store/sqlite/users.go",
+    "backend/internal/domain/user.go",
+    "backend/internal/config/config.go",
+    "backend/cmd/server/commands.go",
+    "scripts/verify.mjs",
+    "frontend/package.json",
+    "frontend/vite.config.js",
+  ];
+  for (const path of paths) assert.equal(decide([path]), "human", path);
+});
+
+test("核准規則指到的路徑都存在,改名後不會默默失效", () => {
+  const tracked = execFileSync("git", ["ls-files"], { cwd: root, encoding: "utf8" }).split("\n");
+  for (const rule of policy.needsHuman) assert.ok(tracked.some((path) => matches(rule, path)), rule);
+});
+
+test("程式裡處理密碼、權杖或角色的檔案都在清單內", () => {
+  const pattern =
+    "Hasher|HashToken|NewToken|NewTemporaryPassword|NewSetupCode|NewLimiter|LoadKey|LoadOrCreateKey|InsecureHTTP|http\\.Cookie|adminRole";
+  const found = execFileSync("git", ["grep", "-lE", pattern, "--", "backend/*.go", ":!*_test.go"], { cwd: root, encoding: "utf8" });
+  for (const path of found.trim().split("\n")) assert.equal(decide([path]), "human", path);
 });
 
 test("混在很多檔案裡、或靠改名搬走,也會被發現", () => {
@@ -53,6 +84,7 @@ test("混在很多檔案裡、或靠改名搬走,也會被發現", () => {
 
 test("名稱相近的檔案不會誤判", () => {
   assert.equal(matches("flow/", "workflow/a.md"), false);
+  assert.equal(matches("**/.claude/", "docs/x.claude/a.md"), false);
   assert.equal(matches("CLAUDE.md", "docs/NOT-CLAUDE.md"), false);
   assert.equal(matches("scripts/verify.mjs", "x/scripts/verify.mjs"), false);
 });
@@ -65,19 +97,21 @@ test("檔案清單不完整或規則檔有問題時,不自動核准", () => {
   }
 });
 
-test("草稿、已關閉、有新提交、標記 hold、目標不是主分支都不處理", () => {
+test("草稿、已關閉、標記 hold、目標不是主分支都不處理", () => {
   const cases = [
     { draft: true },
     { state: "closed" },
-    { head: { sha: "newer" } },
     { labels: [{ name: "hold" }] },
+    { labels: [{ name: "Hold" }] },
     { base: { ref: "dev", repo: { default_branch: "main" } } },
   ];
   for (const change of cases) assert.equal(decide(["README.md"], change), "skip", JSON.stringify(change));
 });
 
-test("只有明確的 PASS 才算通過", () => {
+test("只有明確而且不自相矛盾的 PASS 才算通過", () => {
   assert.equal(readReview('{"verdict":"PASS","summary":"好","findings":[]}').verdict, "PASS");
+  assert.equal(readReview('{"verdict":"PASS","findings":[{"severity":"低"}]}').verdict, "PASS");
+  assert.equal(readReview('{"verdict":"PASS","findings":[{"severity":"高"}]}').verdict, "FAIL");
   assert.equal(readReview('{"verdict":"FAIL"}').verdict, "FAIL");
   for (const bad of [undefined, "", "null", "PASS", "{}", '{"verdict":"pass"}', '{"verdict":true}']) {
     assert.equal(readReview(bad).verdict, "BLOCKED", String(bad));
@@ -85,48 +119,52 @@ test("只有明確的 PASS 才算通過", () => {
 });
 
 test("留言會列出問題位置", () => {
-  const body = reviewComment({
-    verdict: "FAIL",
-    summary: "金額算錯",
-    findings: [{ severity: "高", file: "a.go", line: 3, problem: "少乘數量" }],
-  });
+  const findings = [{ severity: "高", file: "a.go", line: 3, problem: "少乘數量" }];
+  const body = reviewComment({ verdict: "FAIL", summary: "金額算錯", findings });
   assert.match(body, /沒有通過/);
   assert.match(body, /`a\.go:3`:少乘數量/);
 });
 
-// 假的 GitHub:記錄留言與合併,不會真的連線
-function simulate(command, { paths = ["README.md"], review, headNow = sha } = {}) {
+// 假的 GitHub:記錄會做的動作,不會真的連線
+function simulate(command, { paths = ["README.md"], review, change } = {}) {
+  const { pr, files } = pullRequest(paths, change);
   const calls = [];
-  const head = { number: 7, state: "open", draft: false, labels: [], head: { sha: headNow } };
-  const pr = { ...head, changed_files: paths.length, base: { ref: "main", repo: { default_branch: "main" } } };
   const gh = (args, input) => {
-    const path = args.at(-1);
-    if (args[0] !== "api") calls.push([args.slice(0, 2).join(" "), args, input]);
-    else if (path.endsWith("/pulls")) return JSON.stringify([{ ...head, head: { sha } }]);
-    else if (path.includes("/files")) return JSON.stringify([paths.map((filename) => ({ filename }))]);
-    else return JSON.stringify(pr);
+    if (args[0] !== "api") calls.push({ action: args.slice(0, 2).join(" "), args, input });
+    else return JSON.stringify(args.at(-1).includes("/files") ? [files] : pr);
   };
-  run(command, { GITHUB_REPOSITORY: "me/x", HEAD_SHA: sha, REVIEW: review }, gh, policy);
+  run(command, { GITHUB_REPOSITORY: "me/x", PR_NUMBER: "7", HEAD_SHA: sha, REVIEW: review }, gh, policy);
   return calls;
 }
+const actions = (options) => simulate("finish", options).map((call) => call.action);
 
-test("模擬:審查通過才合併,而且鎖定審查過的提交", () => {
-  const [[action, args]] = simulate("finish", { review: '{"verdict":"PASS"}' });
-  assert.equal(action, "pr merge");
-  assert.equal(args[args.indexOf("--match-head-commit") + 1], sha);
+test("模擬:通過才合併,鎖定審查過的提交,並對主分支再驗證一次", () => {
+  const [merge, verify, ...others] = simulate("finish", { review: '{"verdict":"PASS"}' });
+  assert.equal(merge.action, "pr merge");
+  assert.equal(merge.args[merge.args.indexOf("--match-head-commit") + 1], sha);
+  assert.deepEqual(verify.args.slice(0, 3), ["workflow", "run", "verify.yml"]);
+  assert.deepEqual(others, []);
 });
 
-test("模擬:沒通過、沒結果、需要人看或有新提交時,都不會合併", () => {
-  const actions = (options) => simulate("finish", options).map(([action]) => action);
+test("模擬:通過但有小問題時,合併後留言列出", () => {
+  const review = '{"verdict":"PASS","findings":[{"severity":"低","file":"a.go","problem":"可以更清楚"}]}';
+  assert.deepEqual(actions({ review }), ["pr merge", "workflow run", "pr comment"]);
+});
+
+test("模擬:其他情況都不會合併", () => {
+  const PASS = '{"verdict":"PASS"}';
   assert.deepEqual(actions({ review: '{"verdict":"FAIL","summary":"有錯"}' }), ["pr comment"]);
+  assert.deepEqual(actions({ review: '{"verdict":"PASS","findings":[{"severity":"高","file":"a","problem":"b"}]}' }), ["pr comment"]);
   assert.deepEqual(actions({ review: "" }), ["pr comment"]);
-  assert.deepEqual(actions({ review: '{"verdict":"PASS"}', paths: ["flow/hooks/guard.mjs"] }), []);
-  assert.deepEqual(actions({ review: '{"verdict":"PASS"}', headNow: "newer" }), []);
+  assert.deepEqual(actions({ review: PASS, paths: ["flow/hooks/guard.mjs"] }), []);
+  assert.deepEqual(actions({ review: PASS, change: { head: { sha: "newer" } } }), []);
+  assert.deepEqual(actions({ review: PASS, change: { labels: [{ name: "hold" }] } }), []);
+  assert.deepEqual(actions({ review: PASS, change: { base: { ref: "dev", repo: { default_branch: "main" } } } }), []);
 });
 
 test("模擬:檢查階段只留言,不合併", () => {
   assert.deepEqual(simulate("check"), []);
-  const [[action, , body]] = simulate("check", { paths: ["CLAUDE.md"] });
-  assert.equal(action, "pr comment");
-  assert.match(body, /需要你看過/);
+  const [comment] = simulate("check", { paths: ["CLAUDE.md"] });
+  assert.equal(comment.action, "pr comment");
+  assert.match(comment.input, /需要你看過/);
 });

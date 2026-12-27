@@ -1,12 +1,12 @@
 // 執行:node --test "flow/tests/*.test.mjs"
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { decide } from "../hooks/guard.mjs";
+import { decide } from "../hooks/inspect.mjs";
 
 const guard = fileURLToPath(new URL("../hooks/guard.mjs", import.meta.url));
 let root;
@@ -25,6 +25,8 @@ before(() => {
   }
   work = join(root, "work");
   main = join(root, "main");
+  mkdirSync(join(work, "src"));
+  mkdirSync(join(work, "sub"));
 });
 after(() => rmSync(root, { recursive: true, force: true }));
 
@@ -222,8 +224,12 @@ test("context-mode 外掛的執行工具也會檢查", () => {
   assert.equal(run({ language: "shell", code: "git push origin main" }), "deny");
   assert.equal(run({ language: "powershell", code: "& git push origin main" }), "deny");
   assert.equal(run({ commands: ["git status", "git push -f"], queries: ["x"] }), "deny");
-  assert.equal(run({ language: "python", code: 'subprocess.run(["git", "push", "origin", "main"])' }), "ask");
+  assert.equal(run({ language: "python", code: 'subprocess.run(["git", "push", "origin", "main"])' }), "deny");
   assert.equal(run({ language: "python", code: "print(1)" }), "pass");
+  assert.equal(run({ language: "javascript", code: 'spawnSync("git", ["push", "origin", "main"])' }), "deny");
+  assert.equal(run({ language: "javascript", code: "execSync(`git push origin ${branch}`)" }), "ask");
+  assert.equal(run({ language: "javascript", code: 'execSync("gh pr merge 3")' }), "ask");
+  assert.equal(run({ language: "javascript", code: 'for (const l of sh("git status -s")) result.push(l)' }), "pass");
 });
 
 test("實際以子程序執行:輸出格式正確,輸入異常時擋下", () => {
@@ -243,4 +249,118 @@ test("實際以子程序執行:輸出格式正確,輸入異常時擋下", () => 
     assert.equal(result.status, 0, bad);
     assert.equal(decision(result), "deny", bad);
   }
+});
+
+// ---------------------------------------------------------------------------
+// 以下來自獨立審查找到的漏洞與誤判
+// ---------------------------------------------------------------------------
+
+table("gh api 的各種合併與修改寫法", "ask", [
+  'gh api --method PUT -H "Accept: application/vnd.github+json" /repos/o/r/pulls/3/merge',
+  "gh api /repos/o/r/pulls/3/merge -X PUT",
+  "gh api -XPUT repos/o/r/pulls/3/merge",
+  "gh api repos/o/r/merges -f base=main -f head=feature",
+  "gh api repos/o/r/pulls/3/reviews -f event=APPROVE",
+  "gh api -X PATCH repos/o/r/git/refs/heads/main -f sha=abc -F force=true",
+  "gh api -X PUT repos/o/r/branches/main/protection --input rule.json",
+  "gh api graphql -f query='mutation { mergePullRequest(input: {}) { clientMutationId } }'",
+  "gh pr review 3 --approve",
+  "gh secret remove TOKEN",
+  "gh gist create note.md",
+]);
+table("gh 的日常操作不受影響", "pass", [
+  "gh api repos/o/r/pulls",
+  "gh api repos/o/r/pulls -f title=x -f head=feature -f base=main",
+  "gh api repos/o/r/issues/3/comments -f body='請看 /merge 的說明'",
+  "gh api graphql -f query='query { viewer { login } }'",
+  "gh pr review 3 --comment -b ok",
+  "gh pr close 3",
+]);
+table("關閉 PR 時刪除遠端分支要擋下", "deny", ["gh pr close 12 --delete-branch", "gh pr close 12 -d"]);
+
+test("不知道會推到哪裡時要詢問,不可放行", () => {
+  assert.equal(check("git push", { cwd: root }), "ask", "不是 Git 專案");
+  assert.equal(check("git clone https://example.com/x.git fresh && cd fresh && git commit -m a && git push"), "ask");
+  assert.equal(check("git clone https://example.com/x.git fresh && cd fresh && git switch -c topic && git push -u origin HEAD"), "pass");
+  assert.equal(check("cd /usr/src/app && git push"), "ask");
+});
+
+table("變數的預設值也算無法判斷", "ask", ['git push origin "${BRANCH:-main}"', "git push origin HEAD:$TARGET", 'B=main; git checkout "$B" && git push']);
+table("來源是變數但目標明確時照常判斷", "pass", ['git push origin "${SRC:-x}:feature"']);
+
+table("在資料夾與分支之間切換", "deny", [
+  "pushd ../main && git push",
+  "cd ../main && cd - && cd ../main && git push",
+  "git switch - && git push", // work 的前一個分支是 main
+  "git switch main && cd . && git push",
+  "mkdir -p sub; git switch main && cd sub && git push",
+  "git branch -M main && git push",
+]);
+table("切換後又回到工作分支", "pass", [
+  "pushd ../main && git pull && popd && git push",
+  "cd ../main && git pull && cd - && git push",
+  "git switch main && git pull --ff-only && git switch - && git push",
+  "git switch main && git pull --ff-only && git switch - && git merge main && git push",
+  "git checkout main README.md && git commit -m x && git push",
+]);
+table("在主分支上跟上遠端不算合併", "pass", ["git merge --ff-only origin/main", "git merge @{u}", "git pull", "git pull origin main"], () => ({ cwd: main }));
+table("在主分支上合併別的分支要詢問", "ask", ["git pull origin feature", "git merge origin/feature"], () => ({ cwd: main }));
+
+table("捨棄整個資料夾要詢問,單一檔案不問", "ask", ["git checkout -- src/", "git checkout main .", "git restore '*.go'", "git checkout HEAD -- src/"]);
+table("還原單一檔案不問", "pass", ["git checkout -- src/app.js", "git restore src/app.js", "git restore --source main src/app.js"]);
+
+table("間接執行", "deny", [
+  'echo "git push origin main" | bash',
+  "cat <<'EOF' | bash\ngit push origin main\nEOF",
+  "wsl git push origin main",
+  "git submodule foreach 'git push origin main'",
+  'bash -euo pipefail -c "git push origin main"',
+  'cmd /c "cd /d ..\\main && git push"',
+  '"$GIT" push origin main',
+]);
+table("特殊寫法的 heredoc 不會誤判", "pass", ["cat > a.md <<'END OF FILE'\ngit push origin main\nEND OF FILE", "bash build.sh -c 'git push origin main'"]);
+
+test("擋下優先於詢問", () => {
+  assert.equal(check("git reset --hard && git push -f"), "deny");
+});
+
+table(
+  "PowerShell 的其他寫法",
+  "deny",
+  [
+    "Push-Location ..\\main; git push; Pop-Location",
+    "Start-Process git -ArgumentList @('push','origin','main')",
+    "$out=git push origin main",
+    "$log += git push origin main",
+    "& $git push origin main",
+    "'git push origin main' | iex",
+    '$message = @"\n$(git push origin main)\n"@',
+    "pwsh -NoProfile -ExecutionPolicy Bypass -Command git push origin main",
+  ],
+  () => ({ tool: "PowerShell" }),
+);
+table(
+  "PowerShell 的其他日常寫法",
+  "pass",
+  ["pwsh -File deploy.ps1 -Environment prod", "<# git push origin main #> Get-Date", "Push-Location ..\\main; git pull; Pop-Location; git push"],
+  () => ({ tool: "PowerShell" }),
+);
+
+test("會合併或直接改主分支的工具", () => {
+  const run = (tool_name, tool_input) => decide({ tool_name, tool_input, cwd: work })?.decision ?? "pass";
+  assert.equal(run("mcp__github__merge_pull_request", { pullNumber: 3 }), "ask");
+  assert.equal(run("mcp__ccd_pr__set_auto_merge", { enabled: true }), "ask");
+  assert.equal(run("mcp__ccd_pr__set_auto_merge", { enabled: false }), "pass");
+  assert.equal(run("mcp__github__push_files", { branch: "main" }), "deny");
+  assert.equal(run("mcp__github__push_files", { branch: "feature" }), "pass");
+  assert.equal(run("mcp__terminal__run_in_terminal", { command: "git push origin main" }), "deny");
+  assert.equal(run("mcp__terminal__run_in_terminal", { command: "git push", tab_id: "1" }), "ask");
+});
+
+test("經由資料夾連結啟動時一樣會檢查", () => {
+  const link = join(root, "linked-hooks");
+  symlinkSync(join(guard, ".."), link, "junction");
+  const input = JSON.stringify({ tool_name: "Bash", tool_input: { command: "git push -f" }, cwd: work });
+  const result = spawnSync(process.execPath, [join(link, "guard.mjs")], { input, encoding: "utf8" });
+  assert.equal(JSON.parse(result.stdout).hookSpecificOutput.permissionDecision, "deny");
 });

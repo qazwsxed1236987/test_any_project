@@ -1,8 +1,8 @@
-// 專案驗證:打包前端 → 檢查並測試後端 → 啟動真正的伺服器走一遍點餐流程。
+// 專案驗證:打包前端 → 檢查並測試後端 → 啟動真正的伺服器,用瀏覽器開首頁,再走一遍點餐流程。
 //   node scripts/verify.mjs
-// Windows、macOS、Linux 都能執行。資料庫放在系統暫存資料夾,不會碰到 data/ 的正式資料。
+// Windows、macOS、Linux 都能執行。資料庫、金鑰與備份都放在系統暫存資料夾,不會碰到正式資料。
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -16,9 +16,30 @@ const temp = mkdtempSync(join(tmpdir(), "snackpos-verify-"));
 const windows = process.platform === "win32";
 const server = join(temp, windows ? "snackpos.exe" : "snackpos");
 
-// 剛安裝完 Go 時 PATH 可能還沒更新,和 scripts/common.ps1 一樣再找預設位置
+// 剛安裝完 Go 時 PATH 可能還沒更新,和 scripts/common.ps1 一樣,找不到才用預設位置
 const defaultGo = "C:\\Program Files\\Go\\bin\\go.exe";
-const go = windows && existsSync(defaultGo) ? defaultGo : "go";
+const go = spawnSync("go", ["version"]).status !== 0 && existsSync(defaultGo) ? defaultGo : "go";
+
+const browser = [
+  process.env.CHROME_PATH,
+  "/usr/bin/google-chrome",
+  "/usr/bin/chromium",
+  "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+  "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
+  "C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe",
+  "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe",
+  "C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe",
+].find((path) => path && existsSync(path));
+
+const cleanUp = () => rmSync(temp, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+let activeServer = null;
+for (const signal of ["SIGINT", "SIGTERM"]) {
+  process.on(signal, async () => {
+    await activeServer?.stop();
+    cleanUp();
+    process.exit(130);
+  });
+}
 
 function run(command, args, options) {
   return new Promise((done, fail) => {
@@ -48,8 +69,14 @@ async function step(name, work) {
 
 // 啟動伺服器,從畫面輸出讀到連接埠與首次設定代碼。
 function startServer() {
-  const args = ["-addr", "127.0.0.1:0", "-db", join(temp, "data", "verify.db"), "-backup-interval", "0"];
-  const child = spawn(server, args, { cwd: temp, stdio: ["ignore", "pipe", "pipe"] });
+  const args = [
+    ...["-addr", "127.0.0.1:0", "-backup-interval", "0"],
+    ...["-db", join(temp, "data", "verify.db")],
+    ...["-secrets-dir", join(temp, "secrets"), "-backup-dir", join(temp, "backups")],
+  ];
+  // 不沿用 POS_ 開頭的環境變數,它們可能指向正式資料
+  const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^POS_/i.test(name)));
+  const child = spawn(server, args, { cwd: temp, env, stdio: ["ignore", "pipe", "pipe"] });
   const closed = new Promise((done) => child.on("close", done));
   const ready = new Promise((done, fail) => {
     let output = "";
@@ -75,6 +102,18 @@ function startServer() {
     await closed;
   };
   return { ready, stop };
+}
+
+// 用瀏覽器載入首頁。HTML 正確但程式壞掉時,畫面會是空白的,只看 HTML 發現不了。
+async function firstScreen({ url }) {
+  if (!browser) {
+    if (process.env.CI) throw new Error("找不到 Chrome,無法確認畫面");
+    return "略過,找不到 Chrome 或 Edge";
+  }
+  const options = ["--headless=new", "--disable-gpu", "--no-first-run", "--no-sandbox", "--virtual-time-budget=10000"];
+  const html = await run(browser, [...options, `--user-data-dir=${join(temp, "browser")}`, "--dump-dom", url], {});
+  assert.match(html, /設定代碼/, "首頁沒有出現首次設定畫面,可能是空白頁");
+  return "首次設定畫面正常";
 }
 
 // 走一遍真正的流程:首次設定 → 看菜單 → 外帶點餐 → 廚房看得到 → 結束。
@@ -143,18 +182,18 @@ try {
   ]);
   if (results.some((r) => r.status === "rejected")) throw new Error("後端檢查沒有通過");
 
-  await step("實際點餐流程", async () => {
-    const { ready, stop } = startServer();
-    try {
-      return await orderFlow(await ready);
-    } finally {
-      await stop();
-    }
+  activeServer = startServer();
+  let address;
+  await step("啟動伺服器", async () => {
+    address = await activeServer.ready;
   });
+  await step("瀏覽器畫面", () => firstScreen(address));
+  await step("實際點餐流程", () => orderFlow(address));
 } catch {
   failed = true; // 細節已由 step 印出
 } finally {
-  rmSync(temp, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  await activeServer?.stop();
+  cleanUp();
 }
 console.log(failed ? "\n驗證失敗" : "\n全部通過");
 process.exitCode = failed ? 1 : 0;
