@@ -1,13 +1,13 @@
 # 在 Linux 上完整驗證一次。
-#   pull_request       讓你在 PR 上看到結果
+#   push               每個分支一推送就驗證,結果也會顯示在 PR 上
+#   pull_request       只用在其他 repo 送來的 PR
 #   workflow_call      由 auto-merge.yml 呼叫,先把 PR 併進最新的 main 再驗證;能不能合併只看這一次
 #   workflow_dispatch  自動合併之後,對 main 再驗證一次
 name: verify
 
 on:
-  pull_request:
   push:
-    branches: [main]
+  pull_request:
   workflow_dispatch:
   workflow_call:
     inputs:
@@ -15,12 +15,20 @@ on:
         description: 先併入這個提交再驗證
         type: string
         default: ""
+    outputs:
+      base:
+        description: 驗證時的主分支提交
+        value: ${{ jobs.verify.outputs.base }}
 
 permissions:
   contents: read
 
 jobs:
   verify:
+    # 自己分支的 PR 已經在 push 時驗證過
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
+    outputs:
+      base: ${{ steps.base.outputs.sha }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -28,9 +36,14 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
+          # 被呼叫時一定要用此刻最新的主分支,不能用事件發生當時的
+          ref: ${{ inputs.merge != '' && github.event.repository.default_branch || '' }}
       - name: 併入 PR
+        id: base
         if: inputs.merge != ''
-        run: git -c user.name=verify -c user.email=verify@localhost merge --no-edit "$MERGE"
+        run: |
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          git -c user.name=verify -c user.email=verify@localhost merge --no-edit "$MERGE"
         env:
           MERGE: ${{ inputs.merge }}
       # 被 auto-merge 呼叫時不使用快取,PR 的程式才不會影響到 main 的快取

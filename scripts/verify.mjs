@@ -35,20 +35,26 @@ const cleanUp = () => rmSync(temp, { recursive: true, force: true, maxRetries: 1
 let activeServer = null;
 for (const signal of ["SIGINT", "SIGTERM"]) {
   process.on(signal, async () => {
+    for (const child of running) child.kill();
     await activeServer?.stop();
     cleanUp();
     process.exit(130);
   });
 }
 
+const running = new Set();
+
 function run(command, args, options) {
   return new Promise((done, fail) => {
-    const child = spawn(command, args, { stdio: ["ignore", "pipe", "pipe"], ...options });
+    // 5 分鐘還沒結束就當作失敗,避免卡住
+    const child = spawn(command, args, { stdio: ["ignore", "pipe", "pipe"], timeout: 300_000, ...options });
+    running.add(child);
     let output = "";
     child.stdout.on("data", (d) => (output += d));
     child.stderr.on("data", (d) => (output += d));
     child.on("error", (error) => fail(new Error(`無法執行 ${command}:${error.message}`)));
     child.on("close", (code) => {
+      running.delete(child);
       if (code === 0) done(output);
       else fail(new Error(`${command} ${args.join(" ")}(結束碼 ${code})\n${output.trim().split("\n").slice(-30).join("\n")}`));
     });
@@ -111,7 +117,7 @@ async function firstScreen({ url }) {
     return "略過,找不到 Chrome 或 Edge";
   }
   const options = ["--headless=new", "--disable-gpu", "--no-first-run", "--no-sandbox", "--virtual-time-budget=10000"];
-  const html = await run(browser, [...options, `--user-data-dir=${join(temp, "browser")}`, "--dump-dom", url], {});
+  const html = await run(browser, [...options, `--user-data-dir=${join(temp, "browser")}`, "--dump-dom", url], { timeout: 60_000 });
   assert.match(html, /設定代碼/, "首頁沒有出現首次設定畫面,可能是空白頁");
   return "首次設定畫面正常";
 }
@@ -166,11 +172,12 @@ async function orderFlow({ url, code }) {
 
 let failed = false;
 try {
-  if (!existsSync(join(frontend, "node_modules"))) {
+  const vite = join("node_modules", "vite", "bin", "vite.js");
+  // 看打包工具本身在不在:上次安裝到一半中斷時,node_modules 會存在但不完整
+  if (!existsSync(join(frontend, vite))) {
     await step("安裝前端套件", () => run("npm ci", [], { cwd: frontend, shell: true }).then(() => ""));
   }
   // 前端要先打包:後端編譯時會把打包結果嵌進執行檔
-  const vite = join("node_modules", "vite", "bin", "vite.js");
   await step("打包前端", () => run(process.execPath, [vite, "build"], { cwd: frontend }).then(() => ""));
 
   const results = await Promise.allSettled([

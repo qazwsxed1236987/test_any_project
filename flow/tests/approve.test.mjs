@@ -17,8 +17,8 @@ function pullRequest(paths, change = {}) {
     draft: false,
     labels: [],
     changed_files: files.length,
-    head: { sha },
-    base: { ref: "main", repo: { default_branch: "main" } },
+    head: { sha, repo: { full_name: "me/x" } },
+    base: { ref: "main", repo: { default_branch: "main", full_name: "me/x" } },
     ...change,
   };
   return { pr, files };
@@ -43,6 +43,7 @@ test("會影響核准規則、Claude 或審查方式的檔案一定要人看,專
     "frontend/.mcp.json",
     "backend/.gitattributes",
     ".gitmodules",
+    ".npmrc",
   ];
   for (const path of paths) assert.equal(decide([path], {}, { needsHuman: [] }), "human", path);
 });
@@ -58,6 +59,8 @@ test("登入、加密、備份、資料庫結構、相依與驗證方式要人�
     "backend/internal/domain/user.go",
     "backend/internal/config/config.go",
     "backend/cmd/server/commands.go",
+    "backend/internal/httpapi/backups.go",
+    "restore.ps1",
     "scripts/verify.mjs",
     "frontend/package.json",
     "frontend/vite.config.js",
@@ -75,6 +78,11 @@ test("程式裡處理密碼、權杖或角色的檔案都在清單內", () => {
     "Hasher|HashToken|NewToken|NewTemporaryPassword|NewSetupCode|NewLimiter|LoadKey|LoadOrCreateKey|InsecureHTTP|http\\.Cookie|adminRole";
   const found = execFileSync("git", ["grep", "-lE", pattern, "--", "backend/*.go", ":!*_test.go"], { cwd: root, encoding: "utf8" });
   for (const path of found.trim().split("\n")) assert.equal(decide([path]), "human", path);
+});
+
+test("其他 repo 送來的 PR 要人看", () => {
+  assert.equal(decide(["README.md"], { head: { sha, repo: { full_name: "someone/x" } } }), "human");
+  assert.equal(decide(["README.md"], { head: { sha, repo: null } }), "human");
 });
 
 test("混在很多檔案裡、或靠改名搬走,也會被發現", () => {
@@ -103,7 +111,7 @@ test("草稿、已關閉、標記 hold、目標不是主分支都不處理", () 
     { state: "closed" },
     { labels: [{ name: "hold" }] },
     { labels: [{ name: "Hold" }] },
-    { base: { ref: "dev", repo: { default_branch: "main" } } },
+    { base: { ref: "dev", repo: { default_branch: "main", full_name: "me/x" } } },
   ];
   for (const change of cases) assert.equal(decide(["README.md"], change), "skip", JSON.stringify(change));
 });
@@ -126,14 +134,16 @@ test("留言會列出問題位置", () => {
 });
 
 // 假的 GitHub:記錄會做的動作,不會真的連線
-function simulate(command, { paths = ["README.md"], review, change } = {}) {
+const verified = "main-when-verified";
+function simulate(command, { paths = ["README.md"], review, change, mainNow = verified } = {}) {
   const { pr, files } = pullRequest(paths, change);
   const calls = [];
   const gh = (args, input) => {
     if (args[0] !== "api") calls.push({ action: args.slice(0, 2).join(" "), args, input });
+    else if (args.at(-1).includes("/git/ref/heads/main")) return JSON.stringify({ object: { sha: mainNow } });
     else return JSON.stringify(args.at(-1).includes("/files") ? [files] : pr);
   };
-  run(command, { GITHUB_REPOSITORY: "me/x", PR_NUMBER: "7", HEAD_SHA: sha, REVIEW: review }, gh, policy);
+  run(command, { GITHUB_REPOSITORY: "me/x", PR_NUMBER: "7", HEAD_SHA: sha, BASE_SHA: verified, REVIEW: review }, gh, policy);
   return calls;
 }
 const actions = (options) => simulate("finish", options).map((call) => call.action);
@@ -151,15 +161,21 @@ test("模擬:通過但有小問題時,合併後留言列出", () => {
   assert.deepEqual(actions({ review }), ["pr merge", "workflow run", "pr comment"]);
 });
 
+test("模擬:驗證期間主分支又前進時,不合併並重新開始", () => {
+  const calls = simulate("finish", { review: '{"verdict":"PASS"}', mainNow: "newer" });
+  assert.deepEqual(calls.map((call) => call.args.slice(0, 3)), [["workflow", "run", "auto-merge.yml"]]);
+  assert.ok(calls[0].args.includes("pr=7"));
+});
+
 test("模擬:其他情況都不會合併", () => {
   const PASS = '{"verdict":"PASS"}';
   assert.deepEqual(actions({ review: '{"verdict":"FAIL","summary":"有錯"}' }), ["pr comment"]);
   assert.deepEqual(actions({ review: '{"verdict":"PASS","findings":[{"severity":"高","file":"a","problem":"b"}]}' }), ["pr comment"]);
   assert.deepEqual(actions({ review: "" }), ["pr comment"]);
   assert.deepEqual(actions({ review: PASS, paths: ["flow/hooks/guard.mjs"] }), []);
-  assert.deepEqual(actions({ review: PASS, change: { head: { sha: "newer" } } }), []);
+  assert.deepEqual(actions({ review: PASS, change: { head: { sha: "newer", repo: { full_name: "me/x" } } } }), []);
   assert.deepEqual(actions({ review: PASS, change: { labels: [{ name: "hold" }] } }), []);
-  assert.deepEqual(actions({ review: PASS, change: { base: { ref: "dev", repo: { default_branch: "main" } } } }), []);
+  assert.deepEqual(actions({ review: PASS, change: { base: { ref: "dev", repo: { default_branch: "main", full_name: "me/x" } } } }), []);
 });
 
 test("模擬:檢查階段只留言,不合併", () => {

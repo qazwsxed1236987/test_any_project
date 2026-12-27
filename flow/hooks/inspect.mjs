@@ -18,13 +18,19 @@ const PRINTERS = ["echo", "printf", "write-output", "write-host"];
 const START_PROCESS = ["start-process", "saps", "start"];
 const WRAPPERS = ["sudo", "doas", "env", "command", "exec", "nohup", "nice", "timeout", "time", "xargs", "stdbuf", "winpty", "builtin", "wsl"];
 const KEYWORDS = ["if", "then", "else", "elif", "do", "while", "until", "!", "{", "}"];
-const TOOLS = ["git", "gh", "cmd", ...SHELLS, ...POWERSHELLS, ...EVALS];
+const INTERPRETERS = ["python", "python3", "py", "node", "bun", "deno", "ruby", "perl", "php"];
+const HTTP_CLIENTS = ["curl", "wget", "invoke-restmethod", "irm", "invoke-webrequest", "iwr"];
+const TOOLS = ["git", "gh", "cmd", ...SHELLS, ...POWERSHELLS, ...EVALS, ...INTERPRETERS, ...HTTP_CLIENTS];
 
 const deny = (reason) => ({ decision: "deny", reason });
 const ask = (reason) => ({ decision: "ask", reason });
 
 // 這個值要執行後才知道(變數、萬用字元、巢狀指令)
-const isDynamic = (word) => /[$`*?{]/.test(word);
+const isDynamic = (word) => /[$`*?{(]/.test(word);
+
+// 「目前分支」的常見寫法,包含 PowerShell 不加 $ 的括號
+const CURRENT_BRANCH = "git (?:branch --show-current|rev-parse --abbrev-ref HEAD|symbolic-ref --short HEAD)";
+const ASKS_CURRENT = new RegExp(`\\$?\\(\\s*${CURRENT_BRANCH}\\s*\\)|\`\\s*${CURRENT_BRANCH}\\s*\``);
 
 const toolName = (word) =>
   word
@@ -35,8 +41,11 @@ const toolName = (word) =>
     .replace(/\.(exe|cmd|bat)$/, "");
 
 export function decide({ tool_name: tool = "", tool_input: input = {}, cwd = process.cwd() }) {
-  if (/__(merge_pull_request|set_auto_merge)$/.test(tool)) {
+  if (/__(merge_pull_request|\w*auto_merge)$/.test(tool)) {
     return input.enabled === false ? null : ask("合併 PR 由使用者決定");
+  }
+  if (tool.endsWith("__pull_request_review_write")) {
+    return input.event === "APPROVE" ? ask("核准 PR 由使用者或自動核准流程決定") : null;
   }
   if (/__(push_files|create_or_update_file|delete_file)$/.test(tool)) {
     const safe = input.branch && !MAIN_BRANCHES.includes(input.branch);
@@ -55,24 +64,27 @@ export function decide({ tool_name: tool = "", tool_input: input = {}, cwd = pro
   // 沿用既有分頁時,不知道它目前在哪個資料夾
   const start = terminal ? (input.tab_id ? null : (input.cwd ?? cwd)) : cwd;
 
-  const context = { cwd: start, previousCwd: null, stack: [], repos: {} };
+  const context = { cwd: start, previousCwd: null, stack: [], repos: {}, vars: {} };
   const verdicts = texts
     .flatMap((text) => (isCode ? commandsInCode(text) : [text]))
     .flatMap((text) => inspect(text, isPowerShell ? "powershell" : "bash", context));
   return verdicts.find((v) => v.decision === "deny") ?? verdicts[0] ?? null;
 }
 
-// 其他語言:取出字串,相鄰的接在一起(例如 ["git", "push"]),再當成 shell 指令檢查。
+// 其他語言:只看傳給執行函式的字串,例如 os.system("git push")、run(["git", "push"]),當成 shell 指令檢查。
+// 一般字串不看,否則寫一份提到 git push 的文件也會被擋。
+const RUNS_COMMAND = /(?:\b(?:exec\w*|spawn\w*|system|popen|run|call|check_\w+|sh|shell|cmd)\s*\(\s*(?:\w+\s*=\s*)?\[?\s*|\$)$/i;
+
 function commandsInCode(code) {
-  const lines = [];
+  const groups = [];
   let end = 0;
   for (const match of code.matchAll(/(["'`])((?:\\[\s\S]|(?!\1)[\s\S])*)\1/g)) {
-    const adjacent = lines.length && /^\s*,[\s[(]*$/.test(code.slice(end, match.index));
-    if (adjacent) lines[lines.length - 1] += ` ${match[2]}`;
-    else lines.push(match[2]);
+    const adjacent = groups.length && /^\s*,[\s[(]*$/.test(code.slice(end, match.index));
+    if (adjacent) groups.at(-1).text += ` ${match[2]}`;
+    else groups.push({ text: match[2], runs: RUNS_COMMAND.test(code.slice(Math.max(0, match.index - 80), match.index)) });
     end = match.index + match[0].length;
   }
-  return lines;
+  return groups.filter((group) => group.runs).map((group) => group.text);
 }
 
 // context 記住執行到這裡時的資料夾與各專案的分支,才看得懂「cd 別處 && git push」。
@@ -94,7 +106,8 @@ function inspect(text, shell, context, depth = 0) {
 
 function inspectCommand({ words: all, stdin }, before, context, depth) {
   if (depth > 5) return [ask("指令巢狀太多層,無法判斷")];
-  const words = withoutPrefix(all);
+  rememberVariable(all, context);
+  const words = withoutPrefix(all.map((word) => expand(word, context)));
   if (!words.length) return [];
 
   const name = toolName(words[0]);
@@ -103,11 +116,15 @@ function inspectCommand({ words: all, stdin }, before, context, depth) {
   const script = (code, shell) => inspect(code, shell, { ...context }, depth + 1);
 
   if (name === "git") return inspectGit(rest, context, script);
-  if (name === "gh") return inspectGh(rest);
+  if (name === "gh") {
+    // 切到某個 PR 的分支;名稱不重要,只要知道已經不在主分支
+    if (rest[0] === "pr" && rest[1] === "checkout") setBranch(context, context.cwd, `pr-${rest[2]}`);
+    return inspectGh(rest);
+  }
   if (isDynamic(words[0]) && ["push", "merge", "reset", "clean"].includes(rest[0])) return inspectGit(rest, context, script);
   if (changeDirectory(name, rest, context)) return [];
   if (START_PROCESS.includes(name)) {
-    const flat = rest.flatMap((w) => w.split(/[\s,@()'"]+/)).filter((w) => w && !/^-(ArgumentList|Args|FilePath)$/i.test(w));
+    const flat = startProcessWords(rest);
     const at = flat.findIndex((w) => TOOLS.includes(toolName(w)));
     return at === -1 ? [] : again(flat.slice(at));
   }
@@ -125,18 +142,54 @@ function inspectCommand({ words: all, stdin }, before, context, depth) {
     const at = rest.findIndex((w) => /^\/{1,2}[ck]$/i.test(w));
     return at === -1 ? [] : script(rest.slice(at + 1).join(" ").replace(/\bcd\s+\/d\s+/gi, "cd "), "powershell");
   }
+  if (INTERPRETERS.includes(name)) {
+    const at = rest.findIndex((w) => /^(-c|-e|-p|-r|--eval|--print)$/.test(w));
+    const code = at === -1 ? (rest.some((w) => !w.startsWith("-")) ? "" : stdin) : (rest[at + 1] ?? "");
+    return commandsInCode(code).flatMap((line) => script(line, "bash"));
+  }
+  if (HTTP_CLIENTS.includes(name)) return inspectHttp(rest);
   if (EVALS.includes(name)) return script(rest.join(" ") || pipedText(before), name === "eval" ? "bash" : "powershell");
   return [];
 }
+
+// 記住 BRANCH=main、BRANCH=$(git branch --show-current) 與 PowerShell 的 $branch = ... ,之後才看得懂 $BRANCH
+function rememberVariable(words, context) {
+  const line = words.join(" ");
+  const match = /^(?:\[[\w.]+\])?\$(\w+)\s*=\s*(.+)$/s.exec(line) ?? (words.length === 1 && /^([A-Za-z_]\w*)=(.*)$/s.exec(line));
+  if (!match) return;
+  const [, name, value] = match;
+  const asks = new RegExp(`^${CURRENT_BRANCH}$`).test(value) ? `$(${value})` : value;
+  context.vars = { ...context.vars, [name]: expand(asks, context) };
+}
+
+const expand = (word, { vars }) =>
+  word.replace(/\$(?:\{(\w+)\}|(\w+))/g, (all, braced, plain) => {
+    const value = vars[braced ?? plain];
+    return value === undefined || /\s/.test(value.replace(ASKS_CURRENT, "")) ? all : value;
+  });
 
 // 去掉指令前面的 if、then、VAR=值,以及 PowerShell 的 $x =
 function withoutPrefix(words) {
   let i = 0;
   while (i < words.length && (KEYWORDS.includes(words[i]) || /^[A-Za-z_]\w*\+?=/.test(words[i]))) i++;
   const [first = "", second] = words.slice(i);
-  if (/^\$[\w:]+$/.test(first) && /^\+?=$/.test(second)) return words.slice(i + 2);
-  const attached = /^\$[\w:]+\+?=(.+)$/.exec(first);
-  return attached ? [attached[1], ...words.slice(i + 1)] : words.slice(i);
+  const variable = /^(?:\[[\w.]+\])?\$[\w:]+(\+?=(.*))?$/s.exec(first);
+  if (!variable) return words.slice(i);
+  if (variable[2]) return [variable[2], ...words.slice(i + 1)];
+  if (variable[1]) return words.slice(i + 1);
+  return /^\+?=$/.test(second) ? words.slice(i + 2) : words.slice(i);
+}
+
+// Start-Process 自己的選項(-WindowStyle Hidden 等)不是 git 的參數,要先去掉
+function startProcessWords(args) {
+  const words = [];
+  for (let i = 0; i < args.length; i++) {
+    if (/^-(FilePath|Arg\w*)$/i.test(args[i])) words.push(args[++i] ?? "");
+    else if (/^-(Wait|NoNewWindow|PassThru|UseNewEnvironment|LoadUserProfile)$/i.test(args[i])) continue;
+    else if (/^-[A-Z][a-z]/.test(args[i])) i++;
+    else words.push(args[i]);
+  }
+  return words.flatMap((w) => w.split(/[\s,@()'"]+/)).filter(Boolean);
 }
 
 // bash 的 -c 內容;"" 代表從標準輸入讀,null 代表執行腳本檔(看不到內容)
@@ -193,7 +246,7 @@ function changeDirectory(name, args, context) {
 // 回傳 null 代表無法得知實際位置
 function moveTo(cwd, target) {
   if (isDynamic(target)) return null;
-  let path = target.replace(/^~(?=$|[\\/])/, homedir());
+  let path = target.replaceAll("\\", "/").replace(/^~(?=$|\/)/, homedir()); // PowerShell 在 Linux 也接受反斜線
   if (process.platform === "win32" && path.startsWith("/")) {
     // Git Bash 的路徑:/d/... 是磁碟機,/tmp 是系統暫存資料夾,其他的無法得知
     if (/^\/[a-z](\/|$)/i.test(path)) path = path.replace(/^\/([a-z])/i, "$1:/");
@@ -223,6 +276,11 @@ function runGit(cwd, args) {
 function repoOf(cwd) {
   if (cwd === null) return "?";
   return resolve(runGit(cwd, ["rev-parse", "--show-toplevel"]) || cwd);
+}
+
+function setBranch(context, cwd, current) {
+  const { current: previous } = branchesOf({ cwd, repos: context.repos });
+  context.repos = { ...context.repos, [repoOf(cwd)]: { current, previous } };
 }
 
 // 目前與前一個分支;null 代表不知道。指令裡切換過就用切換後的結果。
@@ -266,10 +324,7 @@ function inspectGit(args, context, script) {
   const short = (letter) => rest.some((w) => /^-[a-zA-Z]+$/.test(w) && w.includes(letter));
   const long = (...names) => rest.some((w) => names.some((n) => w === n || w.startsWith(`${n}=`)));
   const plain = rest.filter((w) => w === "-" || !w.startsWith("-"));
-  const remember = (current) => {
-    const { current: previous } = branchesOf(here);
-    context.repos = { ...context.repos, [repoOf(here.cwd)]: { current, previous } };
-  };
+  const remember = (current) => setBranch(context, here.cwd, current);
 
   switch (sub) {
     case "push":
@@ -299,6 +354,10 @@ function inspectGit(args, context, script) {
       return inspectMerge(plain, here);
     case "pull":
       return plain.length > 1 ? inspectMerge(plain.slice(1).map((b) => `origin/${b}`), here) : [];
+    case "subtree": {
+      const [action, ...names] = rest.filter((w, k) => !w.startsWith("-") && !["-P", "--prefix"].includes(rest[k - 1]));
+      return action === "push" ? inspectPush(["subtree", names.at(-1) ?? ""], here) : [];
+    }
     case "submodule":
       return rest[0] === "foreach" ? script(rest.slice(1).filter((w) => !w.startsWith("--")).join(" "), "bash") : [];
     case "filter-branch":
@@ -379,7 +438,7 @@ function inspectPush(args, here) {
       if (/^--(al|br)/.test(arg)) all = true;
       if (arg === "--tags") tagsOnly = true;
       if (["--push-option", "--receive-pack", "--exec", "--repo"].includes(arg)) i++;
-    } else if (/^-./.test(arg)) {
+    } else if (/^-[vqnfud46]*(o.*)?$/.test(arg) && arg !== "-") {
       const flags = arg.slice(1);
       const letters = flags.includes("o") ? flags.slice(0, flags.indexOf("o")) : flags;
       if (letters.includes("n")) return [];
@@ -399,10 +458,8 @@ function inspectPush(args, here) {
     if (ref === ":") return [deny("會連主分支一起推送,請只推工作分支")];
     if (ref.startsWith(":")) return [deny("不可刪除遠端分支")];
     // 先把變數與巢狀指令換成 $,裡面的冒號才不會被當成「來源:目標」
-    const flat = ref
-      .replace(/\$\(\s*git (branch --show-current|rev-parse --abbrev-ref HEAD|symbolic-ref --short HEAD)\s*\)/, "HEAD")
-      .replace(/\$\{[^}]*\}|\$\([\s\S]*\)|`[\s\S]*`/g, "$$");
-    const target = flat.slice(flat.lastIndexOf(":") + 1);
+    const flat = ref.replace(ASKS_CURRENT, "HEAD").replace(/\$\{[^}]*\}|\$?\([\s\S]*\)|`[\s\S]*`/g, "$$");
+    const target = flat.slice(flat.lastIndexOf(":") + 1).replace(/^(refs\/)?heads\//, "");
     if (["HEAD", "@"].includes(target)) return checkTarget(branchesOf(here).current, here);
     if (isDynamic(target)) return [ask("推送目標要執行後才知道,無法判斷是不是主分支")];
     return checkTarget(target, here);
@@ -419,8 +476,7 @@ function defaultPushTarget(here) {
 
 function checkTarget(target, here) {
   if (target === null) return [ask("無法判斷會推到哪個分支,請寫明目標,例如 git push -u origin 分支名稱")];
-  const branch = target.replace(/^(refs\/)?heads\//, "");
-  return isMain(branch, here) ? [deny(`不可直接推送到 ${branch},請推到工作分支並開 PR`)] : [];
+  return isMain(target, here) ? [deny(`不可直接推送到 ${target},請推到工作分支並開 PR`)] : [];
 }
 
 // ---------------------------------------------------------------------------
@@ -457,7 +513,7 @@ function inspectGh(args) {
   const has = (...names) => args.some((w) => names.some((n) => w === n || w.startsWith(`${n}=`)));
   if (key === "repo delete") return [deny("不可刪除 repo")];
   if (key === "pr close" && has("-d", "--delete-branch")) return [deny("不可刪除遠端分支")];
-  if (key === "pr review" && has("-a", "--approve")) return [ask("核准 PR 由使用者或自動核准流程決定")];
+  if (key === "pr review" && (has("--approve") || args.some((w) => /^-[bcr]*a/.test(w)))) return [ask("核准 PR 由使用者或自動核准流程決定")];
   if (GH_ASK[key]) return [ask(GH_ASK[key])];
   return plain[0] === "api" ? inspectGhApi(args.slice(args.indexOf("api") + 1)) : [];
 }
@@ -476,11 +532,29 @@ function inspectGhApi(args) {
     } else if (/^(-[Hqtp]|--header|--jq|--template|--preview|--hostname|--cache)$/.test(name)) i += value === undefined ? 1 : 0;
     else if (!args[i].startsWith("-")) path ??= args[i].replace(/^\//, "").replace(/\?.*$/, "");
   }
-  if (path === "graphql") return args.some((w) => /\bmutation\b/.test(w)) ? [ask("會透過 GitHub API 修改資料")] : [];
+  return judgeApi(path ?? "", method || (hasBody ? "POST" : "GET"), args.join(" ")); // 有附資料時 gh 會自動用 POST
+}
 
-  method = (method || (hasBody ? "POST" : "GET")).toUpperCase(); // 有附資料時 gh 會自動用 POST
+// 用 curl 或 Invoke-RestMethod 直接呼叫 GitHub API
+function inspectHttp(args) {
+  const url = args.map((w) => /^https:\/\/api\.github\.com\/([^?]*)/i.exec(w)).find(Boolean);
+  if (!url) return [];
+  const at = args.findIndex((w) => /^(-X|--request|--method|-Method)$/i.test(w));
+  const attached = args.map((w) => /^(?:-X|--(?:request|method)=)(\w+)$/.exec(w)?.[1]).find(Boolean);
+  const hasBody = args.some((w) => /^(-d|--data\S*|--json|-F|--form|-Body|--post-data\S*)$/i.test(w));
+  return judgeApi(url[1], (at === -1 ? attached : args[at + 1]) ?? (hasBody ? "POST" : "GET"), args.join(" "));
+}
+
+function judgeApi(path, verb, everything) {
+  const method = verb.toUpperCase();
+  if (path === "graphql") {
+    if (!/\bmutation\b/.test(everything)) return [];
+    const routine = /\b(un)?resolveReviewThread\b|\baddPullRequestReviewThreadReply\b|\baddComment\b/.test(everything);
+    const risky = /merge|delete|remove|approve|ref\b|branch|commit|repository\b|protection/i.test(everything);
+    return routine && !risky ? [] : [ask("會透過 GitHub API 修改資料")];
+  }
   if (["GET", "HEAD"].includes(method)) return [];
-  if (/\/merges?$/.test(path ?? "")) return [ask("合併 PR 由使用者決定")];
+  if (/\/merges?$/.test(path)) return [ask("合併 PR 由使用者決定")];
   // 開 PR、開議題、留言、加標籤都是日常工作
   const routine =
     (method === "POST" && /\/(pulls|issues)$/.test(path)) ||

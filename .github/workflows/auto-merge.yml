@@ -13,23 +13,26 @@ name: auto-merge
 on:
   pull_request_target:
     types: [opened, synchronize, reopened, edited, ready_for_review, unlabeled]
+  # 驗證期間主分支又前進時,由 finish 重新啟動
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: PR 編號
+        required: true
 
 permissions: {}
 
 # 同一個 PR 只留最新的一次。只改標題或說明時不必重審,用獨立的群組才不會取消進行中的那次
 concurrency:
-  group: auto-merge-${{ github.event.action == 'edited' && !github.event.changes.base && github.run_id || github.event.pull_request.number }}
+  group: auto-merge-${{ github.event.action == 'edited' && !github.event.changes.base && github.run_id || github.event.pull_request.number || inputs.pr }}
   cancel-in-progress: true
 
 env:
-  PR_NUMBER: ${{ github.event.pull_request.number }}
+  PR_NUMBER: ${{ github.event.pull_request.number || inputs.pr }}
 
 jobs:
   policy:
-    # 只處理本 repo 分支的 PR;外部 fork 送來的一律由人看
-    if: >-
-      github.event.pull_request.head.repo.full_name == github.repository &&
-      (github.event.action != 'edited' || github.event.changes.base)
+    if: github.event.action != 'edited' || github.event.changes.base
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -88,6 +91,10 @@ jobs:
         run: |
           git diff --text --no-ext-diff "HEAD...$HEAD_SHA" > pr.diff
           git worktree add --detach pr "$HEAD_SHA"
+      # 在專案外安裝,專案裡的 npm 設定才不會影響下載來源;這一步也拿不到權杖
+      - name: 安裝 Claude Code
+        working-directory: ${{ runner.temp }}
+        run: npm install --prefix claude --no-audit --no-fund @anthropic-ai/claude-code@2.1.358
       - id: claude
         name: Claude 審查
         env:
@@ -109,7 +116,7 @@ jobs:
             echo "::warning::尚未設定 CLAUDE_CODE_OAUTH_TOKEN,不會自動合併"
             exit 0
           fi
-          npx --yes @anthropic-ai/claude-code@2.1.358 -p "$PROMPT" \
+          "$RUNNER_TEMP/claude/node_modules/.bin/claude" -p "$PROMPT" \
             --safe-mode --append-system-prompt "$(cat flow/skills/reviewer/SKILL.md)" \
             --tools "Read,Grep,Glob" --strict-mcp-config --model sonnet \
             --output-format json --json-schema "$SCHEMA" > "$RUNNER_TEMP/review.json"
@@ -124,7 +131,7 @@ jobs:
     permissions:
       contents: write
       pull-requests: write
-      actions: write # 合併後對 main 再驗證一次
+      actions: write # 合併後對 main 再驗證一次;main 已前進時重新開始
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -138,4 +145,5 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           HEAD_SHA: ${{ needs.policy.outputs.head }}
+          BASE_SHA: ${{ needs.verify.outputs.base }}
           REVIEW: ${{ needs.review.outputs.result }}

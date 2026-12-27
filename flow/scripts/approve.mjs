@@ -15,6 +15,7 @@ const ALWAYS_HUMAN = [
   "CLAUDE.local.md",
   "AGENTS.md",
   ".mcp.json",
+  ".npmrc",
   ".gitattributes",
   ".gitmodules",
 ];
@@ -24,10 +25,12 @@ const HOLD_LABEL = "hold"; // 使用者在 PR 加上這個標籤,就不會自動
 //   backend/auth/      這個資料夾裡的所有檔案
 //   **/.claude/        任何位置的同名資料夾
 //   CLAUDE.md          任何位置的同名檔案
+//   *.ps1              任何位置的這種檔案
 //   scripts/verify.mjs 完整路徑
 export function matches(rule, path) {
   const [r, p] = [rule.toLowerCase(), path.toLowerCase()];
   if (r.startsWith("**/")) return `/${p}`.includes(r.slice(2));
+  if (r.startsWith("*.")) return p.endsWith(r.slice(1));
   if (r.endsWith("/")) return p.startsWith(r);
   if (!r.includes("/")) return p.split("/").pop() === r;
   return p === r;
@@ -38,6 +41,7 @@ export function evaluate({ policy, pr, files }) {
   const result = (action, ...reasons) => ({ action, reasons });
   if (pr.state !== "open") return result("skip", "PR 已關閉");
   if (pr.draft) return result("skip", "還是草稿");
+  if (pr.head.repo?.full_name !== pr.base.repo.full_name) return result("human", "來自其他 repo 的 PR");
   if (pr.base.ref !== pr.base.repo.default_branch) return result("skip", `目標是 ${pr.base.ref},不是主分支`);
   if (pr.labels.some((label) => label.name.toLowerCase() === HOLD_LABEL)) return result("skip", `有 ${HOLD_LABEL} 標籤`);
 
@@ -84,14 +88,14 @@ export function reviewComment({ verdict, summary, findings }) {
 
 // gh 由外部傳入,測試時才能換成假的 GitHub。
 export function run(command, env, gh, policy) {
-  const { GITHUB_REPOSITORY: repo, PR_NUMBER: number, HEAD_SHA: reviewed } = env;
-  const api = (path, ...options) => JSON.parse(gh(["api", ...options, `repos/${repo}/pulls/${path}`]));
+  const { GITHUB_REPOSITORY: repo, PR_NUMBER: number, HEAD_SHA: reviewed, BASE_SHA: verified } = env;
+  const api = (path, ...options) => JSON.parse(gh(["api", ...options, `repos/${repo}/${path}`]));
   // 只留一則留言並持續更新,不洗版
   const comment = (body) =>
     gh(["pr", "comment", number, "--repo", repo, "--edit-last", "--create-if-none", "--body-file", "-"], body);
 
-  const pr = api(number);
-  const files = api(`${number}/files?per_page=100`, "--paginate", "--slurp").flat();
+  const pr = api(`pulls/${number}`);
+  const files = api(`pulls/${number}/files?per_page=100`, "--paginate", "--slurp").flat();
   const decision = { ...evaluate({ policy, pr, files }), head: pr.head.sha };
 
   if (command === "check" && decision.action === "human") {
@@ -100,6 +104,11 @@ export function run(command, env, gh, policy) {
   if (command === "finish" && decision.action === "review") {
     if (pr.head.sha !== reviewed) return { ...decision, action: "skip", reasons: ["審查後又有新提交,等下一次"] };
     const review = readReview(env.REVIEW);
+    if (review.verdict === "PASS" && api(`git/ref/heads/${pr.base.ref}`).object.sha !== verified) {
+      // 驗證期間主分支又前進了,兩邊合在一起還沒測過,所以整個重來
+      gh(["workflow", "run", "auto-merge.yml", "--repo", repo, "--ref", pr.base.ref, "-f", `pr=${number}`]);
+      return { ...decision, action: "skip", reasons: ["主分支已更新,重新驗證"] };
+    }
     if (review.verdict === "PASS") {
       // 指定提交編號:若在這一刻又有新提交,GitHub 會拒絕合併
       gh(["pr", "merge", number, "--repo", repo, "--squash", "--match-head-commit", reviewed]);

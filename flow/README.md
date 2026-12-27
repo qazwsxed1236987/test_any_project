@@ -30,7 +30,7 @@ PR → 核准規則 ─┬─ 低風險 → 併進最新的 main 並在 Linux �
 
 1. 用 `claude setup-token` 產生權杖。
 2. 在 GitHub 的 Settings → Environments 建立 `auto-merge`,Deployment branches 只允許 `main`,把權杖存成裡面的 secret `CLAUDE_CODE_OAUTH_TOKEN`。
-3. 為 `main` 設定分支保護,只能經由 PR 修改。
+3. 為 `main` 設定分支保護,要求經由 PR 修改,核准數設為 0。要求核准的話,自動合併會被 GitHub 拒絕。
 
 第 2、3 步在公開 repo 或 GitHub Pro 以上才能設定。私有的免費 repo 只能把權杖存成一般的 repo secret,這時任何能推送分支的人(包括使用你帳號的 Claude)都可以在分支放自己的流程讀到它。沒有設定權杖時,不會自動合併。
 
