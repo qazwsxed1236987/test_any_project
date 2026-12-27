@@ -6,4 +6,5 @@
 
 - **範圍**:使用者指定 snack-pos 為可任意操作的試驗場。產品程式沒有修改。
 - **決策**:新做法和舊規則衝突時放棄舊規則;合併交給 GitHub Actions,Claude 自己不合併。
-- **未驗證**:把關 Hook 還沒在真正的 Claude Code session 觸發過;自動核准還沒在 GitHub 上執行過。
+- **已驗證**:GitHub 的 Linux 環境上,流程測試、瀏覽器畫面與實際點餐都通過。
+- **未驗證**:把關 Hook 還沒在真正的 Claude Code session 觸發過;自動核准要等合併進 `main` 並設定權杖後才能實測。
