@@ -1,0 +1,17 @@
+# Knowledge 索引
+
+| 主題 | 來源 | 查證日期 | 失效條件 | 摘要 |
+|---|---|---|---|---|
+| 雲端載入哪些設定 | https://code.claude.com/docs/en/cloud-environments.md | 2026-12-28 | 官方文件更新 | [cloud-facts.md](cloud-facts.md) |
+| Projects 執行緒的限制 | https://code.claude.com/docs/en/claude-projects.md | 2026-12-28 | Projects 結束公開測試或文件更新 | [cloud-facts.md](cloud-facts.md) |
+| 雲端 session、連接本機、VM 回收 | https://code.claude.com/docs/en/claude-code-on-the-web.md | 2026-12-28 | 官方文件更新 | [cloud-facts.md](cloud-facts.md) |
+| 雲端排程 | https://code.claude.com/docs/en/routines.md | 2026-12-28 | 研究預覽結束或文件更新 | [cloud-facts.md](cloud-facts.md) |
+| Auto 模式與權限規則 | https://code.claude.com/docs/en/permission-modes.md | 2026-12-28 | 2027-02-16 的變更生效 | [cloud-facts.md](cloud-facts.md) |
+| Skill 同名優先順序 | https://code.claude.com/docs/en/skills.md | 2026-12-28 | 官方文件更新 | [cloud-facts.md](cloud-facts.md) |
+| 外掛同步到雲端與本機 | https://code.claude.com/docs/en/plugins/loading.md | 2026-12-28 | 官方文件更新 | [cloud-facts.md](cloud-facts.md) |
+| 個人帳號加入外掛 | https://claude.com/docs/plugins/overview.md | 2026-12-28 | 官方文件更新 | [cloud-facts.md](cloud-facts.md) |
+| Hook 決定與失敗行為 | https://code.claude.com/docs/en/hooks.md | 2026-12-28 | 官方文件更新 | [cloud-facts.md](cloud-facts.md) |
+| GitHub 分支保護方案限制 | https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches | 2026-12-28 | GitHub 方案調整 | [cloud-facts.md](cloud-facts.md) |
+| 12 招原文 | https://www.rootdata.com/news/878555 (轉載) | 2026-12-28 | 作者更新原帖 | 結論已併入 [plan.md](../flow/docs/plan.md) |
+| Review Bridge | https://github.com/fortes1219/review-bridge | 2026-12-28 | 0.3.2 發布 | 結論已併入 [plan.md](../flow/docs/plan.md) |
+| GitHub Actions 與訂閱權杖 | https://code.claude.com/docs/en/github-actions.md | 2026-12-28 | 官方文件更新 | [cloud-facts.md](cloud-facts.md) |

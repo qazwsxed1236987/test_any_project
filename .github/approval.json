@@ -1,0 +1,10 @@
+{
+  "needsHuman": [
+    "scripts/verify.mjs",
+    "docs/SECURITY.md",
+    "backend/internal/auth/",
+    "backend/internal/backup/",
+    "backend/internal/tlscert/",
+    "backend/internal/store/sqlite/migrations/"
+  ]
+}

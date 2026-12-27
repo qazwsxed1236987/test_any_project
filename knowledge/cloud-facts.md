@@ -1,0 +1,59 @@
+# 雲端遷移事實摘要
+
+查證日期:2026-12-28。官方文件網址省略共同前綴 `https://code.claude.com/docs/en/`。
+
+## 設定會不會進雲端
+
+| 項目 | 雲端單一 repo session | Projects 雲端執行緒 | 來源 |
+|---|---|---|---|
+| repo 根目錄 `CLAUDE.md` | 載入 | 載入 | cloud-environments.md、claude-projects.md |
+| repo `.claude/skills/` | 載入 | 載入(少數情況除外) | 同上 |
+| repo `.claude/settings.json` 的 Hook、deny、ask | 執行(限單一 repo 起始的 session) | 不執行 | 同上、settings.md |
+| `~/.claude/CLAUDE.md`、`~/.claude/skills/` | 不載入 | 不載入 | cloud-environments.md |
+| 在 claude.ai 帳號啟用的 Skills | 載入 | 載入 | skills.md |
+
+- 個人偏好可用環境的 setup script 寫入 `~/.claude/CLAUDE.md`(cloud-environments.md)。
+- 同名 Skill:個人版優先於專案版,也會蓋過內建版(skills.md)。
+
+## 全域生效的方式
+
+- 在 claude.ai 帳號啟用的外掛,會下載到雲端 session、Projects 執行緒與登入同帳號的終端機 session(plugins/loading.md、claude-projects.md)。
+- 外掛可包含 Skills、agents、Hook、MCP;不會載入外掛根目錄的 CLAUDE.md(plugins/components.md)。
+- 外掛 Hook 在 Claude Code 會載入;雲端 session 是否執行帳號外掛的 Hook,文件沒有明說,需實測。
+- 個人帳號可上傳 zip,或加入 GitHub repo 當來源;私有 repo 需授權 Claude GitHub App(claude.com/docs/plugins/overview)。
+- 外掛 Skill 帶前綴,不會與 ~/.claude/skills 的同名 Skill 衝突(skills.md)。
+- Hook 可設 onFailure 為 block,失敗時擋下動作;決定優先順序為 deny > defer > ask > allow(hooks.md)。
+- 環境啟動腳本檔案上限 64 KB,內容變更或約兩天後會重新執行(cloud-environments.md)。
+
+## 權限與安全
+
+- 雲端支援 Accept edits、Plan、Auto,不支援 Bypass(desktop.md)。
+- 雲端排程從 Auto 模式開始,不能選權限模式(routines.md)。
+- GitHub 代理擋分支刪除與非分支推送,但不限制推到哪個分支(cloud-environments.md)。
+- `Bash(git push *)` 擋不到 `git -C . push` 這類寫法(permissions.md)。
+- Auto 模式不保證安全;Bash 沙箱支援 macOS、Linux、WSL2,不支援 Windows 原生(permission-modes.md、sandboxing.md)。
+- 雲端連接本機:可碰到指定資料夾以外的檔案,Auto 模式不先詢問,Windows 無沙箱;需 x64 Windows 版 Claude Desktop v19.28495.0 以上,逐步開放中(claude-code-on-the-web.md)。
+
+## 環境
+
+- 預裝 Node.js、Python、Go、git、gh、jq、Docker、PostgreSQL、Chrome;約 4 vCPU、16 GB RAM、30 GB 磁碟(cloud-environments.md)。
+- VM 回收後,未推送的 commit 與檔案修改不會還原(claude-code-on-the-web.md)。
+- 網路分 None、Limited、Full;Limited 含常用套件來源與 GitHub(cloud-environments.md)。
+- 雲端與本機共用同一份方案用量;Projects 用量較快,Pro 方案尤其明顯(claude-code-on-the-web.md、claude-projects.md)。
+- 手機推播:文件明確寫的是 Remote Control;雲端 session 是否推播 UNKNOWN(mobile.md)。
+
+## 方案限制
+
+- 代管的 Code Review、PR Steward、Claude Approvals 只限 Team 與 Enterprise(claude-ship.md)。
+- 分支保護與 rulesets:公開 repo 可用 GitHub Free;私有 repo 需 GitHub Pro 以上(docs.github.com,About protected branches、About rulesets)。
+
+## GitHub Actions 上的 Claude
+
+- 訂閱方案(含 Pro)可用 `claude setup-token` 產生權杖,存成 repo secret `CLAUDE_CODE_OAUTH_TOKEN`(github-actions.md)。
+- `workflow_run` 觸發的流程使用預設分支上的版本,PR 無法修改它。
+- Auto 模式預設不讓 Claude 合併沒有人核准的 PR,或核准自己的 PR(permission-modes.md),所以合併交給 GitHub Actions 執行。
+
+## 實測
+
+- 依賴 `jq` 的現成 Git 防護腳本,在沒有 `jq` 的電腦上會直接放行;flow 的把關改用 Node。
+- 從桌面版 session 啟動的 `claude` 指令不能沿用桌面版的登入,需要另外登入。

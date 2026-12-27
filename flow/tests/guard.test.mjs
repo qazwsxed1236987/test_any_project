@@ -1,4 +1,4 @@
-// 執行:node --test flow/tests/
+// 執行:node --test "flow/tests/*.test.mjs"
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";

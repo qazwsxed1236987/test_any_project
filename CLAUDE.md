@@ -4,6 +4,8 @@
 
 這個專案同時是全域工作流程的試驗場,流程外掛放在 `flow/`(見 `flow/README.md`)。
 
+動手前先看相關的原則:`docs/PRODUCT.md`(產品)、`docs/DESIGN.md`(畫面)、`docs/SECURITY.md`(威脅模型)。
+
 ## 驗證
 
 - `node scripts/verify.mjs`:打包前端、測試後端,並實際啟動伺服器點一次餐。Windows 與 Linux 相同。
@@ -13,7 +15,7 @@
 ## 限制
 
 - `data/` 與 `backups/` 有資料庫、備份金鑰與憑證私鑰:不提交、不上傳、不讀出內容。
-- 資料庫結構只能新增 `backend/internal/store/sqlite/migrations/` 的下一號檔案,不改舊檔。這類變更屬於 Critical。
+- 資料庫結構只能新增 `backend/internal/store/sqlite/migrations/` 的下一號檔案,不改舊檔。
 - `learn/exercises/` 是刻意留白的練習題,測試失敗是正常的,不要代為作答。
 - `backend/internal/web/dist/` 是打包產物,只追蹤 `placeholder.txt`。
 - `.ps1` 檔案要保留 UTF-8 BOM,否則 Windows PowerShell 會把中文讀成亂碼。

@@ -17,17 +17,12 @@ const problems = [];
 const { name, version } = JSON.parse(read(".claude-plugin/plugin.json"));
 const rules = read("rules/global.md");
 
-// 角色:檔案格式正確,而且規則裡提到的角色都存在
+// 角色:檔案格式正確,而且規則引用的角色都存在
 const roles = readdirSync(join(root, "skills"));
 for (const role of roles) {
   const head = /^---\nname: (.+)\ndescription: (.+)\n---\n/.exec(read(`skills/${role}/SKILL.md`));
   if (!head) problems.push(`skills/${role}/SKILL.md 的開頭格式不正確`);
   else if (head[1] !== role) problems.push(`skills/${role}/SKILL.md 的 name 是 ${head[1]},和資料夾不同`);
-}
-for (const [, chain] of rules.matchAll(/^\| (?:Simple|Standard|Critical) \|[^|]*\|([^|]*)\|$/gm)) {
-  for (const [role] of chain.matchAll(/\b[a-z]+\b/g)) {
-    if (!roles.includes(role)) problems.push(`規則提到的角色 ${role} 不存在`);
-  }
 }
 for (const [, plugin, role] of rules.matchAll(/`([a-z-]+):([a-z-]+)`/g)) {
   if (plugin !== name || !roles.includes(role)) problems.push(`規則引用的 ${plugin}:${role} 不存在`);
