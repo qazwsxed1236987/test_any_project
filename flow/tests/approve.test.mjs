@@ -135,7 +135,7 @@ test("留言會列出問題位置", () => {
 
 // 假的 GitHub:記錄會做的動作,不會真的連線
 const verified = "main-when-verified";
-function simulate(command, { paths = ["README.md"], review, change, mainNow = verified } = {}) {
+function simulate(command, { paths = ["README.md"], review, change, mainNow = verified, base = verified } = {}) {
   const { pr, files } = pullRequest(paths, change);
   const calls = [];
   const gh = (args, input) => {
@@ -143,7 +143,7 @@ function simulate(command, { paths = ["README.md"], review, change, mainNow = ve
     else if (args.at(-1).includes("/git/ref/heads/main")) return JSON.stringify({ object: { sha: mainNow } });
     else return JSON.stringify(args.at(-1).includes("/files") ? [files] : pr);
   };
-  run(command, { GITHUB_REPOSITORY: "me/x", PR_NUMBER: "7", HEAD_SHA: sha, BASE_SHA: verified, REVIEW: review }, gh, policy);
+  run(command, { GITHUB_REPOSITORY: "me/x", PR_NUMBER: "7", HEAD_SHA: sha, BASE_SHA: base, REVIEW: review }, gh, policy);
   return calls;
 }
 const actions = (options) => simulate("finish", options).map((call) => call.action);
@@ -172,6 +172,7 @@ test("模擬:其他情況都不會合併", () => {
   assert.deepEqual(actions({ review: '{"verdict":"FAIL","summary":"有錯"}' }), ["pr comment"]);
   assert.deepEqual(actions({ review: '{"verdict":"PASS","findings":[{"severity":"高","file":"a","problem":"b"}]}' }), ["pr comment"]);
   assert.deepEqual(actions({ review: "" }), ["pr comment"]);
+  assert.deepEqual(actions({ review: PASS, base: "" }), [], "沒有驗證紀錄時停止,不可一直重跑");
   assert.deepEqual(actions({ review: PASS, paths: ["flow/hooks/guard.mjs"] }), []);
   assert.deepEqual(actions({ review: PASS, change: { head: { sha: "newer", repo: { full_name: "me/x" } } } }), []);
   assert.deepEqual(actions({ review: PASS, change: { labels: [{ name: "hold" }] } }), []);

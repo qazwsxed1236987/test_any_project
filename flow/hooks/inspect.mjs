@@ -42,7 +42,7 @@ const toolName = (word) =>
 
 export function decide({ tool_name: tool = "", tool_input: input = {}, cwd = process.cwd() }) {
   if (/__(merge_pull_request|\w*auto_merge)$/.test(tool)) {
-    return input.enabled === false ? null : ask("合併 PR 由使用者決定");
+    return input.enabled === false || /__disable_/.test(tool) ? null : ask("合併 PR 由使用者決定");
   }
   if (tool.endsWith("__pull_request_review_write")) {
     return input.event === "APPROVE" ? ask("核准 PR 由使用者或自動核准流程決定") : null;
@@ -73,15 +73,21 @@ export function decide({ tool_name: tool = "", tool_input: input = {}, cwd = pro
 
 // 其他語言:只看傳給執行函式的字串,例如 os.system("git push")、run(["git", "push"]),當成 shell 指令檢查。
 // 一般字串不看,否則寫一份提到 git push 的文件也會被擋。
+// 也看先存進變數、後面再執行的寫法:cmd = ["git", "push"]; run(cmd)
+const RUNS_VARIABLE = /\b(?:exec\w*|spawn\w*|system|popen|run|call|check_\w+)\s*\(\s*[A-Za-z_]\w*\s*[,)]/i;
 const RUNS_COMMAND = /(?:\b(?:exec\w*|spawn\w*|system|popen|run|call|check_\w+|sh|shell|cmd)\s*\(\s*(?:\w+\s*=\s*)?\[?\s*|\$)$/i;
 
 function commandsInCode(code) {
   const groups = [];
+  const viaVariable = RUNS_VARIABLE.test(code);
   let end = 0;
   for (const match of code.matchAll(/(["'`])((?:\\[\s\S]|(?!\1)[\s\S])*)\1/g)) {
     const adjacent = groups.length && /^\s*,[\s[(]*$/.test(code.slice(end, match.index));
     if (adjacent) groups.at(-1).text += ` ${match[2]}`;
-    else groups.push({ text: match[2], runs: RUNS_COMMAND.test(code.slice(Math.max(0, match.index - 80), match.index)) });
+    else {
+      const before = code.slice(Math.max(0, match.index - 80), match.index);
+      groups.push({ text: match[2], runs: RUNS_COMMAND.test(before) || (viaVariable && /=\s*\[?\s*$/.test(before)) });
+    }
     end = match.index + match[0].length;
   }
   return groups.filter((group) => group.runs).map((group) => group.text);
@@ -164,7 +170,8 @@ function rememberVariable(words, context) {
 
 const expand = (word, { vars }) =>
   word.replace(/\$(?:\{(\w+)\}|(\w+))/g, (all, braced, plain) => {
-    const value = vars[braced ?? plain];
+    const name = braced ?? plain;
+    const value = Object.hasOwn(vars, name) ? vars[name] : undefined;
     return value === undefined || /\s/.test(value.replace(ASKS_CURRENT, "")) ? all : value;
   });
 
@@ -184,7 +191,10 @@ function withoutPrefix(words) {
 function startProcessWords(args) {
   const words = [];
   for (let i = 0; i < args.length; i++) {
-    if (/^-(FilePath|Arg\w*)$/i.test(args[i])) words.push(args[++i] ?? "");
+    if (/^-(FilePath|Arg\w*)$/i.test(args[i])) {
+      do words.push(args[++i] ?? "");
+      while (args[i]?.endsWith(",")); // 'a', 'b' 逗號後有空格時是同一個清單
+    }
     else if (/^-(Wait|NoNewWindow|PassThru|UseNewEnvironment|LoadUserProfile)$/i.test(args[i])) continue;
     else if (/^-[A-Z][a-z]/.test(args[i])) i++;
     else words.push(args[i]);
@@ -541,7 +551,7 @@ function inspectHttp(args) {
   if (!url) return [];
   const at = args.findIndex((w) => /^(-X|--request|--method|-Method)$/i.test(w));
   const attached = args.map((w) => /^(?:-X|--(?:request|method)=)(\w+)$/.exec(w)?.[1]).find(Boolean);
-  const hasBody = args.some((w) => /^(-d|--data\S*|--json|-F|--form|-Body|--post-data\S*)$/i.test(w));
+  const hasBody = !args.some((w) => ["-G", "--get"].includes(w)) && args.some((w) => /^(-d|--data\S*|--json|-F|--form|-Body|--post-data\S*)$/i.test(w));
   return judgeApi(url[1], (at === -1 ? attached : args[at + 1]) ?? (hasBody ? "POST" : "GET"), args.join(" "));
 }
 

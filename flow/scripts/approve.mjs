@@ -103,6 +103,7 @@ export function run(command, env, gh, policy) {
   }
   if (command === "finish" && decision.action === "review") {
     if (pr.head.sha !== reviewed) return { ...decision, action: "skip", reasons: ["審查後又有新提交,等下一次"] };
+    if (!verified) return { ...decision, action: "skip", reasons: ["沒有驗證時的主分支紀錄,不合併"] };
     const review = readReview(env.REVIEW);
     if (review.verdict === "PASS" && api(`git/ref/heads/${pr.base.ref}`).object.sha !== verified) {
       // 驗證期間主分支又前進了,兩邊合在一起還沒測過,所以整個重來

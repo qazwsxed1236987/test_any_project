@@ -298,6 +298,7 @@ table("其他程式與工具", "deny", [
   "node -e 'require(`child_process`).execSync(`git push -f`)'",
   "python - <<'EOF'\nimport os\nos.system('git push origin main')\nEOF",
   "git subtree push --prefix=docs origin main",
+  "python - <<'EOF'\nimport subprocess\ncmd = ['git', 'push', 'origin', 'main']\nsubprocess.run(cmd, check=True)\nEOF",
 ]);
 table("直接呼叫 GitHub API 合併", "ask", [
   "curl -X PUT -H 'Authorization: Bearer x' https://api.github.com/repos/o/r/pulls/5/merge",
@@ -307,6 +308,8 @@ table("直接呼叫 GitHub API 合併", "ask", [
 table("讀取與回覆不受影響", "pass", [
   "curl -s https://api.github.com/repos/o/r/pulls/5",
   "curl -X POST -d @body.json https://example.com/api",
+  "curl -G -d state=open https://api.github.com/repos/o/r/pulls",
+  'echo "$constructor $toString"',
   "gh api graphql -f query='mutation { resolveReviewThread(input: {threadId: \"x\"}) { thread { id } } }'",
   "python - <<'EOF'\nprint('git push origin main 的說明')\nEOF",
   "python - <<'EOF'\nopen('a.md','w').write(\"\"\"\ngit push origin main\n\"\"\")\nEOF",
@@ -357,6 +360,7 @@ table(
     "Push-Location ..\\main; git push; Pop-Location",
     "Start-Process git -ArgumentList @('push','origin','main')",
     "Start-Process git -ArgumentList 'push origin main' -WindowStyle Hidden -Wait",
+    "Start-Process powershell -ArgumentList '-NoProfile', '-Command', 'git push origin main'",
     "[string]$o = git push origin main",
     "$b = 'main'; git push origin $b",
     "$out=git push origin main",
@@ -384,6 +388,7 @@ test("會合併或直接改主分支的工具", () => {
   assert.equal(run("mcp__ccd_pr__set_auto_merge", { enabled: true }), "ask");
   assert.equal(run("mcp__ccd_pr__set_auto_merge", { enabled: false }), "pass");
   assert.equal(run("mcp__github__enable_pr_auto_merge", {}), "ask");
+  assert.equal(run("mcp__github__disable_pr_auto_merge", {}), "pass");
   assert.equal(run("mcp__github__pull_request_review_write", { event: "APPROVE" }), "ask");
   assert.equal(run("mcp__github__pull_request_review_write", { event: "COMMENT" }), "pass");
   assert.equal(run("mcp__github__push_files", { branch: "main" }), "deny");
