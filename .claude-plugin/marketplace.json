@@ -1,0 +1,12 @@
+{
+  "name": "snack-pos",
+  "description": "全域工作流程的試驗版本",
+  "owner": { "name": "snack-pos" },
+  "plugins": [
+    {
+      "name": "flow",
+      "source": "./flow",
+      "description": "全域工作流程:規劃、審查、驗收與危險指令把關"
+    }
+  ]
+}

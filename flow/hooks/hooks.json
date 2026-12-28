@@ -1,0 +1,19 @@
+{
+  "description": "執行 git 與 gh 指令前的把關;檢查程式出錯時一律擋下",
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash|PowerShell|mcp__.*__(ctx_execute|ctx_batch|run_in_terminal|merge_pull_request|pull_request_review_write|[a-z_]*auto_merge|push_files|create_or_update_file|delete_file)$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": ["${CLAUDE_PLUGIN_ROOT}/hooks/guard.mjs"],
+            "timeout": 15,
+            "onFailure": "block"
+          }
+        ]
+      }
+    ]
+  }
+}
