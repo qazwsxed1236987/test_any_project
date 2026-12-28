@@ -19,7 +19,7 @@
 
 - 在 claude.ai 帳號啟用的外掛,會下載到雲端 session、Projects 執行緒與登入同帳號的終端機 session(plugins/loading.md、claude-projects.md)。
 - 外掛可包含 Skills、agents、Hook、MCP;不會載入外掛根目錄的 CLAUDE.md(plugins/components.md)。
-- 外掛 Hook 在 Claude Code 會載入;雲端 session 是否執行帳號外掛的 Hook,文件沒有明說,需實測。
+- 外掛 Hook 在 Claude Code 會載入。實測(2026-12-28):帳號外掛的 Hook 在雲端 session 有效。
 - 個人帳號可上傳 zip,或加入 GitHub repo 當來源;私有 repo 需授權 Claude GitHub App(claude.com/docs/plugins/overview)。
 - 外掛 Skill 帶前綴,不會與 ~/.claude/skills 的同名 Skill 衝突(skills.md)。
 - Hook 可設 onFailure 為 block,失敗時擋下動作;決定優先順序為 deny > defer > ask > allow(hooks.md)。
@@ -51,6 +51,7 @@
 
 - 訂閱方案(含 Pro)可用 `claude setup-token` 產生權杖,存成 repo secret `CLAUDE_CODE_OAUTH_TOKEN`(github-actions.md)。
 - `workflow_run` 觸發的流程使用預設分支上的版本,PR 無法修改它。
+- 公開 repo 預設禁止 `pull_request_target`,流程會直接顯示啟動失敗(docs.github.com,Securely using pull_request_target)。
 - Auto 模式預設不讓 Claude 合併沒有人核准的 PR,或核准自己的 PR(permission-modes.md),所以合併交給 GitHub Actions 執行。
 
 ## 實測

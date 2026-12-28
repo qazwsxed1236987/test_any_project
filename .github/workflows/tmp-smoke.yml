@@ -1,0 +1,46 @@
+# 暫時的實機檢查,確認後會刪除:在 GitHub 的電腦上用真正的 gh 執行核准腳本,並試裝審查工具
+name: tmp-smoke
+on:
+  push:
+    branches: [flow/auto-merge-trigger]
+permissions:
+  contents: read
+  pull-requests: read
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: 核准腳本讀取真正的 PR
+        run: |
+          for n in 1 2; do PR_NUMBER=$n node flow/scripts/approve.mjs check; done
+          cat "$GITHUB_OUTPUT"
+          grep -q '^head=71123eb' "$GITHUB_OUTPUT"
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - name: 準備審查資料
+        run: |
+          git diff --text --no-ext-diff "5ab6ac8...8d94f38" > pr.diff
+          test -s pr.diff
+          git worktree add --detach pr 8d94f38
+          test -f pr/README.md
+      - name: 安裝 Claude Code
+        working-directory: ${{ runner.temp }}
+        run: npm install --prefix claude --no-audit --no-fund @anthropic-ai/claude-code@2.1.358
+      - name: 執行檔可用
+        run: |
+          "$RUNNER_TEMP/claude/node_modules/.bin/claude" --version
+          echo "{\"structured_output\":{\"verdict\":\"PASS\",\"summary\":\"中文 測試\",\"findings\":[]}}" > "$RUNNER_TEMP/r.json"
+          echo "result=$(jq -c '.structured_output // {}' "$RUNNER_TEMP/r.json")"
+      - name: 需要的 gh 選項都存在
+        run: |
+          gh pr comment --help | grep -E 'edit-last|create-if-none'
+          gh pr merge --help | grep -E 'match-head-commit|squash'

@@ -56,6 +56,8 @@ jobs:
         with:
           node-version: 24
           package-manager-cache: false
+      - name: GitHub 流程檔
+        run: go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12 -shellcheck=
       - name: 流程外掛
         run: |
           node flow/scripts/build.mjs --check

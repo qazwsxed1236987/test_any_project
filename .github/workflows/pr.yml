@@ -1,0 +1,17 @@
+# PR 有變化時發出通知,讓 auto-merge 開始檢查。這裡不做任何判斷,也沒有任何權限。
+# 只改標題或說明時不通知,才不會浪費審查額度。
+name: pr
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited, ready_for_review, unlabeled]
+
+permissions: {}
+
+jobs:
+  notify:
+    if: github.event.action != 'edited' || github.event.changes.base
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - run: echo "PR 有變化,交給 auto-merge 檢查"

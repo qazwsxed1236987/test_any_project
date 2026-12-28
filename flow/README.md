@@ -14,12 +14,13 @@
 ## 自動核准
 
 ```text
-PR → 核准規則 ─┬─ 低風險 → 併進最新的 main 並在 Linux 驗證 → Claude 獨立審查 ─┬─ 通過 → 自動合併
-               │                                                              └─ 其他 → 留言列出問題
-               └─ 高風險 → 留言請你看
+PR → 通知 → 核准規則 ─┬─ 低風險 → 併進最新的 main 並在 Linux 驗證 → Claude 獨立審查 ─┬─ 通過 → 自動合併
+                      │                                                              └─ 其他 → 留言列出問題
+                      └─ 高風險 → 留言請你看
 ```
 
 - 流程與規則永遠使用 `main` 上的版本,PR 無法修改審它自己的規則。
+- 進度在 repo 的 Actions 分頁看 `auto-merge`,不會顯示在 PR 頁面;結果會合併或留言。
 - 高風險清單在 `.github/approval.json`,寫法說明在 `scripts/approve.mjs` 的 `matches`。
 - 核准規則、`flow/`、`.claude/`、`CLAUDE.md`、`.gitattributes` 等會影響審查的檔案一律要人看,專案設定不能取消。
 - 不想讓某個 PR 自動合併,就加上 `hold` 標籤;拿掉標籤會重新檢查。
