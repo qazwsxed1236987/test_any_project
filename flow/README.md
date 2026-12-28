@@ -2,10 +2,14 @@
 
 讓所有專案不論在本機或雲端都走同一套流程。目前在 snack-pos 試驗,穩定後可整個資料夾搬到獨立的 repo。
 
+![運作方式:使用者只和總管說話。大任務先交一頁任務單,核准一次後才建造;小修改直接做。營運時只有高風險才請使用者點頭。](docs/how-it-works.svg)
+
+你只在兩個時點點頭:開頭核准任務單,以及遇到高風險。收到任務單後回覆「核准」就會開始,要決定的事都照建議。之後的計畫見 [docs/plan.md](docs/plan.md)。
+
 | 內容 | 位置 | 怎麼生效 |
 |---|---|---|
-| 全域規則 | `rules/global.md` | 雲端:環境的啟動腳本;本機:`~/.claude/CLAUDE.md` |
-| 規劃、審查、驗收的 Skill | `skills/` | 安裝或啟用 `flow` 外掛 |
+| 全域規則 | `rules/global.md` | 雲端:環境的啟動腳本讀取 `main` 上的最新版;本機:`~/.claude/CLAUDE.md` |
+| 總管、任務單、審查、驗收的 Skill | `skills/` | 安裝或啟用 `flow` 外掛 |
 | 危險指令把關 | `hooks/` | 同上 |
 | 自動核准 | `scripts/approve.mjs` | 專案的 `.github/workflows/auto-merge.yml` |
 
@@ -14,12 +18,13 @@
 ## 自動核准
 
 ```text
-PR → 核准規則 ─┬─ 低風險 → 併進最新的 main 並在 Linux 驗證 → Claude 獨立審查 ─┬─ 通過 → 自動合併
-               │                                                              └─ 其他 → 留言列出問題
-               └─ 高風險 → 留言請你看
+PR → 通知 → 核准規則 ─┬─ 低風險 → 併進最新的 main 並在 Linux 驗證 → Claude 獨立審查 ─┬─ 通過 → 自動合併
+                      │                                                              └─ 其他 → 留言列出問題
+                      └─ 高風險 → 留言請你看
 ```
 
 - 流程與規則永遠使用 `main` 上的版本,PR 無法修改審它自己的規則。
+- 進度在 repo 的 Actions 分頁看 `auto-merge`,不會顯示在 PR 頁面;結果會合併或留言。
 - 高風險清單在 `.github/approval.json`,寫法說明在 `scripts/approve.mjs` 的 `matches`。
 - 核准規則、`flow/`、`.claude/`、`CLAUDE.md`、`.gitattributes` 等會影響審查的檔案一律要人看,專案設定不能取消。
 - 不想讓某個 PR 自動合併,就加上 `hold` 標籤;拿掉標籤會重新檢查。
@@ -51,14 +56,28 @@ PR → 核准規則 ─┬─ 低風險 → 併進最新的 main 並在 Linux �
 
 ## 修改規則
 
-1. 改 `rules/global.md`,並調高 `.claude-plugin/plugin.json` 的 `version`。
+1. 改 `rules/global.md` 或 `skills/`,並調高 `.claude-plugin/plugin.json` 的 `version`。
 2. 執行 `node flow/scripts/build.mjs`,重新產生 `dist/cloud-setup.sh`。
 3. 執行 `node --test "flow/tests/*.test.mjs"`。
-4. 合併後,把 `dist/cloud-setup.sh` 更新到雲端環境的啟動腳本。
+4. 合併進 `main`。改規則不必重新上傳啟動腳本。
+
+### 多久會更新到雲端
+
+只影響新開的對話。已經開著的對話,主機被回收重建時才會換。
+
+| 改了什麼 | 多久 |
+|---|---|
+| `rules/global.md` | 最慢約兩天。雲端會快取啟動腳本的結果,過期後才重新執行並讀取最新規則 |
+| `skills/`、`hooks/` | 外掛來源開啟自動同步就會自己更新(官方沒有寫多久);沒開啟就要按檢查更新 |
+| `scripts/build.mjs` 裡的啟動腳本 | 不會自己更新,要重新上傳 `dist/cloud-setup.sh` |
+
+- **想馬上換新規則**:合併後等 5 分鐘(GitHub 的快取),再把 `dist/cloud-setup.sh` 重新上傳到雲端環境並開新對話。先上傳再合併會讀到舊規則。
+- **網路存取**用預設的「受限」就讀得到。讀不到時改用上傳當時內嵌的規則,對話照常啟動,但同樣會沿用到快取過期。
+- **確認目前是哪一種**:在雲端對話查看 `~/.claude/CLAUDE.md` 的第一行,寫著「內嵌版本」就是沒有讀到最新版。
 
 ## 啟用外掛
 
-- **雲端**:在 claude.ai 的外掛頁面加入這個 repo 並啟用 `flow`。只在本機安裝的外掛不會帶到雲端。
+- **雲端**:在 claude.ai 的外掛頁面加入這個 repo、啟用 `flow`,並開啟這個來源的自動同步。只在本機安裝的外掛不會帶到雲端。
 - **本機**:安裝到使用者範圍,所有專案都會生效。
 
 ## 本機試用,不影響全域設定
