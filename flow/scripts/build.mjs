@@ -12,6 +12,8 @@ const read = (path) => readFileSync(join(root, path), "utf8").replaceAll("\r\n",
 const END = "FLOW_RULES_END";
 const SETUP_LIMIT = 64 * 1024; // 雲端環境的啟動腳本檔案上限
 const output = "dist/cloud-setup.sh";
+// 雲端啟動時讀這裡的最新規則;搬到別的 repo 時要一起改
+const RULES_URL = "https://raw.githubusercontent.com/qazwsxed1236987/test_any_project/main/flow/rules/global.md";
 const problems = [];
 
 const { name, version } = JSON.parse(read(".claude-plugin/plugin.json"));
@@ -41,12 +43,22 @@ if (rules.includes(END)) problems.push(`規則內不可出現 ${END},會提早�
 const setup = `#!/bin/bash
 # 由 flow/scripts/build.mjs 產生,請勿手動修改。版本 ${version}
 # 用途:讓雲端環境的每個 session 都載入同一份全域規則。
+# 先寫好內嵌的版本,再換成 main 上的最新版。讀不到就留著內嵌的,不可以讓 session 開不起來。
+# timeout 限制總時間:伺服器可以要求 curl 等很久再重試,而超過約五分鐘雲端就不會存快取。
 set -e
 mkdir -p ~/.claude
-cat > ~/.claude/CLAUDE.md <<'${END}'
-<!-- ${name} ${version} -->
+cd ~/.claude
+cat > CLAUDE.md <<'${END}'
+<!-- ${name} ${version} 內嵌版本 -->
 ${rules.trimEnd()}
 ${END}
+
+if timeout 40 curl -fsSL --retry 2 --max-time 10 -o latest.md ${RULES_URL}; then
+  mv latest.md CLAUDE.md
+  echo "全域規則:已換成 main 上的最新版"
+else
+  echo "全域規則:讀不到最新版,使用內嵌的 ${version}"
+fi
 `;
 if (Buffer.byteLength(setup) > SETUP_LIMIT) problems.push("啟動腳本超過 64 KB 上限");
 

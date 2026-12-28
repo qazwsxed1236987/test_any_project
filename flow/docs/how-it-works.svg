@@ -1,0 +1,82 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 676" width="640" height="676" role="img" aria-labelledby="title desc">
+  <title id="title">AI 團隊的運作方式</title>
+  <desc id="desc">使用者只和總管說話。大任務先構想,交一頁任務單給使用者核准一次,核准後才建造;小修改跳過構想,直接建造。建造時不打擾使用者,完成後交出通過驗證的 PR。營運時只有高風險才請使用者點頭,最後交出可用的版本。</desc>
+  <!-- 底色不透明,放在深色或淺色背景都看得清楚 -->
+  <style>
+    text { font-family: "PingFang TC", "Microsoft JhengHei", "Noto Sans TC", "Noto Sans CJK TC", sans-serif; font-size: 17px; fill: #17303a; }
+    .lane { font-size: 18px; font-weight: 700; }
+    .name { font-size: 22px; font-weight: 700; }
+    .nod { font-size: 18px; font-weight: 700; }
+    .mid { text-anchor: middle; }
+    .light { fill: #fff; }
+    .line { fill: none; stroke: #3b5863; stroke-width: 2.5; marker-end: url(#arrow); }
+    .stage { fill: #fff; stroke: #4b8494; stroke-width: 1.5; }
+  </style>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
+      <path d="M0 0 10 5 0 10z" fill="#3b5863"/>
+    </marker>
+  </defs>
+
+  <rect x="1" y="1" width="638" height="674" rx="16" fill="#fff" stroke="#b9c6cb" stroke-width="2"/>
+  <rect x="14" y="14" width="406" height="648" rx="12" fill="#e6f0f3"/>
+  <rect x="476" y="14" width="150" height="648" rx="12" fill="#fbe9df"/>
+  <text class="lane mid" x="217" y="44">AI 團隊</text>
+  <text class="lane mid" x="551" y="44">使用者</text>
+
+  <!-- 總管 -->
+  <rect x="28" y="60" width="378" height="84" rx="10" fill="#13505f"/>
+  <text class="name light mid" x="217" y="95">總管：唯一的窗口</text>
+  <text class="light mid" x="217" y="125">分派工作、追蹤進度、彙整回報</text>
+  <rect x="487" y="60" width="128" height="84" rx="10" fill="#fff" stroke="#b5461e" stroke-width="1.5"/>
+  <text class="mid" x="551" y="96">最高決策者</text>
+  <text class="mid" x="551" y="122">只和總管說話</text>
+  <path class="line" d="M487 90H408"/>
+  <text class="mid" x="447" y="82">任務</text>
+  <path class="line" d="M406 118H485"/>
+  <text class="mid" x="447" y="139">回報</text>
+
+  <!-- 小修改跳過構想 -->
+  <path class="line" d="M64 144V336"/>
+  <rect x="34" y="214" width="60" height="52" fill="#e6f0f3"/>
+  <text class="mid" x="64" y="235">小修改</text>
+  <text class="mid" x="64" y="258">直接做</text>
+
+  <!-- 1 構想 -->
+  <path class="line" d="M252 144V194"/>
+  <text x="264" y="177">大任務</text>
+  <rect class="stage" x="108" y="196" width="298" height="90" rx="10"/>
+  <text class="name" x="124" y="226">1 構想</text>
+  <text x="124" y="252">整理需求、拆成小工作、</text>
+  <text x="124" y="274">列出要決定的事</text>
+  <path class="line" d="M406 241H485"/>
+  <text class="mid" x="447" y="232">任務單</text>
+  <rect x="487" y="196" width="128" height="90" rx="10" fill="#b5461e"/>
+  <text class="nod light mid" x="551" y="235">核准一次</text>
+  <text class="light mid" x="551" y="262">問題一次答完</text>
+
+  <!-- 2 建造 -->
+  <path class="line" d="M252 286V336"/>
+  <text x="264" y="319">核准後才動工</text>
+  <rect class="stage" x="28" y="338" width="378" height="90" rx="10"/>
+  <text class="name" x="44" y="368">2 建造</text>
+  <text x="44" y="394">分工、平行開發、自己驗證，</text>
+  <text x="44" y="416">再由別人獨立審查</text>
+  <rect x="487" y="338" width="128" height="90" rx="10" fill="none" stroke="#b5461e" stroke-width="1.5" stroke-dasharray="5 5"/>
+  <text class="mid" x="551" y="389">不打擾</text>
+
+  <!-- 3 營運 -->
+  <path class="line" d="M252 428V478"/>
+  <text x="264" y="461">通過驗證的 PR</text>
+  <rect class="stage" x="28" y="480" width="378" height="90" rx="10"/>
+  <text class="name" x="44" y="519">3 營運</text>
+  <text x="44" y="547">合併、發現問題就處理、每週維護</text>
+  <path class="line" d="M406 525H485"/>
+  <text class="mid" x="447" y="516">高風險</text>
+  <rect x="487" y="480" width="128" height="90" rx="10" fill="#b5461e"/>
+  <text class="nod light mid" x="551" y="519">高風險才點頭</text>
+  <text class="light mid" x="551" y="546">部署、付費等</text>
+
+  <path class="line" d="M252 570V608"/>
+  <text class="name mid" x="252" y="638">可用的版本</text>
+</svg>
