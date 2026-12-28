@@ -71,6 +71,7 @@ Go 後端 + Vue 3 前端 + SQLite。用途是**研究與學習 Go 後端**,程�
 | 重設密碼 | `.\bin\snackpos.exe reset-password -user 帳號` |
 | 開發模式(<http://localhost:5173>,僅本機) | `.\dev.ps1` |
 | 測試(在 `backend`) | `go test ./... -cover` |
+| 完整驗證:打包前端、測試後端,並啟動真正的伺服器走一遍點餐流程(在專案根目錄) | `node scripts/verify.mjs` |
 
 ## ⚠ 目前的限制
 
