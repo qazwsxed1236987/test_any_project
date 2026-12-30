@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -185,7 +185,18 @@ try {
     step("後端測試", () =>
       run(go, ["test", "./..."], { cwd: backend }).then((out) => `${out.match(/^ok\s/gm)?.length ?? 0} 個套件通過`),
     ),
-    step("前端測試", () => run(process.execPath, ["--test", "tests/note.test.js"], { cwd: frontend }).then(() => "")),
+    step("前端測試", async () => {
+      // 自己列出每個檔案(Windows 的反斜線也換成 /)。交給 node --test 用萬用字元找的話,一個都沒找到也算通過
+      const files = readdirSync(join(frontend, "tests"), { recursive: true })
+        .filter((file) => /\.[cm]?[jt]s$/i.test(file))
+        .map((file) => `tests/${file.replaceAll("\\", "/")}`);
+      assert.ok(files.length > 0, "frontend/tests/ 裡沒有測試檔");
+      // 檔名有這些符號時,node --test 可能當成萬用字元而找不到它,然後默默略過
+      const risky = files.filter((file) => /[*?[\]{}()]/.test(file));
+      assert.ok(risky.length === 0, `測試檔名不能有 * ? [ ] { } ( ),可能會被略過:${risky.join("、")}`);
+      await run(process.execPath, ["--test", ...files], { cwd: frontend });
+      return `${files.length} 個檔案通過`;
+    }),
     step("編譯伺服器", () => run(go, ["build", "-o", server, "./cmd/server"], { cwd: backend }).then(() => "")),
   ]);
   if (results.some((r) => r.status === "rejected")) throw new Error("測試或編譯沒有通過");
