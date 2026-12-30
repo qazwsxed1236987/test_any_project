@@ -118,7 +118,7 @@ func TestMenuNoteLimitMatchesOrders(t *testing.T) {
 		t.Fatalf("maxNoteLength = %d,預期大於 0", limit)
 	}
 
-	// 😀 要算 1 個字。前端用同樣的算法(format.js 的 countChars),這裡只驗證後端。
+	// 😀 要算 1 個字。前端用同樣的算法(note.js 的 countChars),由 frontend/tests/note.test.js 驗證。
 	for _, char := range []string{"字", "😀"} {
 		fits, tooLong := strings.Repeat(char, limit), strings.Repeat(char, limit+1)
 		tests := []struct {
