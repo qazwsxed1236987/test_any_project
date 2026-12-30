@@ -1,4 +1,4 @@
-// 專案驗證:打包前端 → 檢查並測試後端 → 啟動真正的伺服器,用瀏覽器開首頁,再走一遍點餐流程。
+// 專案驗證:打包前端 → 測試前端與後端 → 啟動真正的伺服器,用瀏覽器開首頁,再走一遍點餐流程。
 //   node scripts/verify.mjs
 // Windows、macOS、Linux 都能執行。資料庫、金鑰與備份都放在系統暫存資料夾,不會碰到正式資料。
 import assert from "node:assert/strict";
@@ -185,9 +185,10 @@ try {
     step("後端測試", () =>
       run(go, ["test", "./..."], { cwd: backend }).then((out) => `${out.match(/^ok\s/gm)?.length ?? 0} 個套件通過`),
     ),
+    step("前端測試", () => run(process.execPath, ["--test", "tests/note.test.js"], { cwd: frontend }).then(() => "")),
     step("編譯伺服器", () => run(go, ["build", "-o", server, "./cmd/server"], { cwd: backend }).then(() => "")),
   ]);
-  if (results.some((r) => r.status === "rejected")) throw new Error("後端檢查沒有通過");
+  if (results.some((r) => r.status === "rejected")) throw new Error("測試或編譯沒有通過");
 
   activeServer = startServer();
   let address;

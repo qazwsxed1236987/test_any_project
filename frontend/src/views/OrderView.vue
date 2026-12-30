@@ -5,7 +5,8 @@ import { api } from '../api.js'
 import { auth } from '../auth.js'
 import { useLive } from '../live.js'
 import { askConfirm, notify, useBusy } from '../ui.js'
-import { countChars, itemStatus, money } from '../format.js'
+import { itemStatus, money } from '../format.js'
+import { toggleChip } from '../note.js'
 import NoteInput from '../components/NoteInput.vue'
 
 const route = useRoute()
@@ -67,14 +68,9 @@ function changeQty(line, delta) {
 }
 
 function addChip(line, chip) {
-  const parts = line.note ? line.note.split('、') : []
-  if (parts.includes(chip)) {
-    line.note = parts.filter((p) => p !== chip).join('、')
-    return
-  }
-  const note = [...parts, chip].join('、')
   const max = menu.value.maxNoteLength
-  if (countChars(note) > max) notify(`備註最多 ${max} 個字,放不下「${chip}」,請先刪掉一些字`, 'error')
+  const note = toggleChip(line.note, chip, max)
+  if (note === null) notify(`備註最多 ${max} 個字,放不下「${chip}」,請先刪掉一些字`, 'error')
   else line.note = note
 }
 
