@@ -101,6 +101,9 @@ main { padding: 16px; max-width: 1400px; margin: 0 auto; }
 .line-top { display: flex; align-items: center; gap: 8px; }
 .line-top .grow { flex: 1; min-width: 0; }
 .line .note { color: var(--accent); font-size: 0.9rem; }
+.note-input { width: 100%; }
+.note-count { text-align: right; margin-top: 4px; }
+.note-count.low { color: var(--text); font-weight: 700; }
 .stepper { display: inline-flex; align-items: center; gap: 6px; }
 .stepper button { min-width: 44px; min-height: 44px; padding: 0; font-size: 1.2rem; }
 .stepper span { min-width: 28px; text-align: center; font-weight: 600; }

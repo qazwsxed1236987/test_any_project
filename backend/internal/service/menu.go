@@ -17,7 +17,7 @@ func (s *Service) Menu(ctx context.Context) (domain.Menu, error) {
 	if err != nil {
 		return domain.Menu{}, err
 	}
-	return domain.Menu{Categories: categories, Items: items}, nil
+	return domain.Menu{Categories: categories, Items: items, MaxNoteLength: maxNoteRunes}, nil
 }
 
 // SaveMenuItem 新增(ID 為 0)或更新品項。

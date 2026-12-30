@@ -5,14 +5,15 @@ import { api } from '../api.js'
 import { auth } from '../auth.js'
 import { useLive } from '../live.js'
 import { askConfirm, notify, useBusy } from '../ui.js'
-import { itemStatus, money } from '../format.js'
+import { countChars, itemStatus, money } from '../format.js'
+import NoteInput from '../components/NoteInput.vue'
 
 const route = useRoute()
 const router = useRouter()
 const orderId = Number(route.params.orderId) || null
 const tableId = Number(route.query.table) || null
 
-const menu = ref({ categories: [], items: [] })
+const menu = ref({ categories: [], items: [], maxNoteLength: 0 })
 const tables = ref([])
 const order = ref(null)
 const category = ref(null)
@@ -67,7 +68,14 @@ function changeQty(line, delta) {
 
 function addChip(line, chip) {
   const parts = line.note ? line.note.split('、') : []
-  line.note = parts.includes(chip) ? parts.filter((p) => p !== chip).join('、') : [...parts, chip].join('、')
+  if (parts.includes(chip)) {
+    line.note = parts.filter((p) => p !== chip).join('、')
+    return
+  }
+  const note = [...parts, chip].join('、')
+  const max = menu.value.maxNoteLength
+  if (countChars(note) > max) notify(`備註最多 ${max} 個字,放不下「${chip}」,請先刪掉一些字`, 'error')
+  else line.note = note
 }
 
 function submit() {
@@ -165,7 +173,7 @@ onBeforeRouteLeave(async () => {
           </span>
           <span v-if="table && guests > table.seats" class="muted">超過 {{ table.seats }} 人座</span>
         </div>
-        <input v-model="orderNote" maxlength="100" :placeholder="isTakeout ? '訂單備註(取餐人、電話末三碼…)' : '訂單備註(選填)'" />
+        <NoteInput v-model="orderNote" :max="menu.maxNoteLength" :placeholder="isTakeout ? '訂單備註(取餐人、電話末三碼…)' : '訂單備註(選填)'" />
       </template>
       <div v-else-if="order?.note" class="muted">備註:{{ order.note }}</div>
 
@@ -204,7 +212,7 @@ onBeforeRouteLeave(async () => {
             <div class="chips">
               <button v-for="chip in noteChips" :key="chip" class="small" @click="addChip(line, chip)">{{ chip }}</button>
             </div>
-            <div class="chips"><input v-model="line.note" maxlength="100" placeholder="其他需求" /></div>
+            <div class="chips"><NoteInput v-model="line.note" :max="menu.maxNoteLength" placeholder="其他需求" /></div>
           </template>
         </div>
         <div v-if="!cart.length && !order" class="empty">點選菜單開始點餐</div>

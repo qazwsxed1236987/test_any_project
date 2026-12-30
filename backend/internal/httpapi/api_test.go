@@ -105,6 +105,41 @@ func TestOrderOverHTTP(t *testing.T) {
 	}
 }
 
+// 菜單告訴前端的備註上限,必須和下單時實際檢查的上限相同。
+func TestMenuNoteLimitMatchesOrders(t *testing.T) {
+	server := newTestServer(t)
+	status, body := call(t, server, "GET", "/api/menu", "")
+	var menu domain.Menu
+	if err := json.Unmarshal([]byte(body), &menu); status != http.StatusOK || err != nil {
+		t.Fatalf("菜單 %d %v", status, err)
+	}
+	limit := menu.MaxNoteLength
+	if limit <= 0 {
+		t.Fatalf("maxNoteLength = %d,預期大於 0", limit)
+	}
+
+	// 😀 要算 1 個字。前端用同樣的算法(format.js 的 countChars),這裡只驗證後端。
+	for _, char := range []string{"字", "😀"} {
+		fits, tooLong := strings.Repeat(char, limit), strings.Repeat(char, limit+1)
+		tests := []struct {
+			name, orderNote, itemNote string
+			want                      int
+		}{
+			{"剛好到上限", fits, fits, http.StatusCreated},
+			{"訂單備註超過", tooLong, "", http.StatusBadRequest},
+			{"餐點備註超過", "", tooLong, http.StatusBadRequest},
+		}
+		for _, tt := range tests {
+			t.Run(char+tt.name, func(t *testing.T) {
+				order := `{"type":"takeout","note":"` + tt.orderNote + `","items":[{"menuItemId":1,"qty":1,"note":"` + tt.itemNote + `"}]}`
+				if status, body := call(t, server, "POST", "/api/orders", order); status != tt.want {
+					t.Errorf("status = %d,預期 %d(%s)", status, tt.want, body)
+				}
+			})
+		}
+	}
+}
+
 func TestErrorStatusCodes(t *testing.T) {
 	server := newTestServer(t)
 	tests := []struct {
