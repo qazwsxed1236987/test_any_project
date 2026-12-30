@@ -125,6 +125,8 @@ snack-pos/
 ├─ frontend/                Vue 3 + Vite
 ├─ learn/                   Go 零基礎課程與練習
 ├─ docs/                    學習文件
+├─ scripts/                 驗證腳本與 PowerShell 共用函式
+├─ flow/                    開發流程外掛(見 flow/README.md)
 ├─ build.ps1 / start.ps1 / dev.ps1 / restore.ps1
 ├─ bin/                     (打包後產生)執行檔
 ├─ data/                    (執行後產生)資料庫、金鑰、憑證 —— 不要分享
