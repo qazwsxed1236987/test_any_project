@@ -1,5 +1,8 @@
 export const money = (n) => `$${Number(n || 0).toLocaleString('zh-TW')}`
 
+// 字數算法和後端一致。'😀'.length 是 2,展開成陣列再數才是 1。
+export const countChars = (text) => [...text].length
+
 export const tableStatus = { free: '空桌', occupied: '用餐中', reserved: '已保留', cleaning: '清潔中' }
 export const itemStatus = {
   pending: '待製作',

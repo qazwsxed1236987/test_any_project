@@ -31,6 +31,8 @@ type MenuItem struct {
 type Menu struct {
 	Categories []Category `json:"categories"`
 	Items      []MenuItem `json:"items"`
+	// MaxNoteLength 是備註的字數上限。跟著菜單一起給,前端就不用自己寫死一份。
+	MaxNoteLength int `json:"maxNoteLength"`
 }
 
 // Validate 檢查並整理欄位(會修剪名稱前後空白,所以用指標接收者)。
