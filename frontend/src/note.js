@@ -24,10 +24,15 @@ export function limitInput(before, text, start, caret, max) {
   return { text: kept + text.slice(caret), caret: kept.length }
 }
 
+const noteParts = (note) => (note ? note.split('、') : [])
+
+// 這個快捷鈕的字是否已在備註裡。按鈕變色和 toggleChip 共用這個判斷,兩邊才不會不一致
+export const hasChip = (note, chip) => noteParts(note).includes(chip)
+
 // 點快捷鈕:已經有就拿掉,沒有就加上。放不下時回傳 null。
 export function toggleChip(note, chip, max) {
-  const parts = note ? note.split('、') : []
-  if (parts.includes(chip)) return parts.filter((p) => p !== chip).join('、')
+  const parts = noteParts(note)
+  if (hasChip(note, chip)) return parts.filter((p) => p !== chip).join('、')
   const added = [...parts, chip].join('、')
   return fits(added, max) ? added : null
 }

@@ -15,3 +15,5 @@
 | 12 招原文 | https://www.rootdata.com/news/878555 (轉載) | 2026-12-28 | 作者更新原帖 | 結論已併入 [plan.md](../flow/docs/plan.md) |
 | Review Bridge | https://github.com/fortes1219/review-bridge | 2026-12-28 | 0.3.2 發布 | 結論已併入 [plan.md](../flow/docs/plan.md) |
 | GitHub Actions 與訂閱權杖 | https://code.claude.com/docs/en/github-actions.md | 2026-12-28 | 官方文件更新 | [cloud-facts.md](cloud-facts.md) |
+| Projects 的建立、環境選擇與設定生效時機 | https://code.claude.com/docs/en/claude-projects.md 、 https://code.claude.com/docs/en/cloud-environments.md | 2026-12-30 | Projects 結束公開測試或文件更新 | [cloud-facts.md](cloud-facts.md) |
+| Projects 實測:跨對話傳訊、執行緒載入的規則與外掛 | 本專案實測與使用者回報 | 2026-12-30 | Projects 結束公開測試或文件更新 | [cloud-facts.md](cloud-facts.md) |

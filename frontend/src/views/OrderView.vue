@@ -6,7 +6,7 @@ import { auth } from '../auth.js'
 import { useLive } from '../live.js'
 import { askConfirm, notify, useBusy } from '../ui.js'
 import { itemStatus, money } from '../format.js'
-import { toggleChip } from '../note.js'
+import { hasChip, toggleChip } from '../note.js'
 import NoteInput from '../components/NoteInput.vue'
 
 const route = useRoute()
@@ -206,7 +206,7 @@ onBeforeRouteLeave(async () => {
           </div>
           <template v-if="line.editing">
             <div class="chips">
-              <button v-for="chip in noteChips" :key="chip" class="small" @click="addChip(line, chip)">{{ chip }}</button>
+              <button v-for="chip in noteChips" :key="chip" class="small" :class="{ selected: hasChip(line.note, chip) }" :aria-pressed="hasChip(line.note, chip)" @click="addChip(line, chip)">{{ chip }}</button>
             </div>
             <div class="chips"><NoteInput v-model="line.note" :max="menu.maxNoteLength" placeholder="其他需求" /></div>
           </template>
