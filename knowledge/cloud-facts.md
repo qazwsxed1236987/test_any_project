@@ -60,3 +60,17 @@
 
 - 依賴 `jq` 的現成 Git 防護腳本,在沒有 `jq` 的電腦上會直接放行;flow 的把關改用 Node。
 - 從桌面版 session 啟動的 `claude` 指令不能沿用桌面版的登入,需要另外登入。
+
+## Projects 的建立與執行緒(2026-12-30 查證)
+
+失效條件:Projects 結束公開測試,或官方文件更新。
+
+- 確認 Pro 方案有沒有 Projects:打開 claude.ai/code/projects/browse,看到 New project 或 New 按鈕就是有;顯示 Page not found 代表可能還沒開放(claude-projects.md)。
+- 執行緒使用專案設定裡選的雲端環境,沒選之前用預設環境(claude-projects.md、cloud-environments.md)。全域規則靠啟動腳本寫入(cloud-environments.md),所以要選有那個腳本的環境。
+- 專案的指示、repo、環境改了之後,只對新的執行緒有效,已在執行的不受影響(claude-projects.md)。
+- 建立第一個專案後,如果沒有先傳訊息,Claude 會自己先跑一輪,會用到額度(claude-projects.md)。
+
+## Projects 實測(2026-12-30)
+
+- 這次從專案外的雲端對話傳不了訊息給專案對話,由使用者貼上(使用者回報,執行緒沒有重現)。
+- 專案執行緒(工作 2)實際看到:`~/.claude/CLAUDE.md` 存在,標題是「全域工作流程(雲端優先)」,內容有載入對話;技能清單有 flow:coordinator、flow:planner、flow:reviewer、flow:verifier;外掛檔案(含 `hooks/hooks.json`)在 `~/.claude/plugins/synced/` 底下。外掛的 Hook 有沒有實際觸發:沒有測試。

@@ -1,7 +1,7 @@
 // 執行:在 frontend 資料夾執行 node --test tests/note.test.js
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { countChars, limitInput, toggleChip } from '../src/note.js'
+import { countChars, hasChip, limitInput, toggleChip } from '../src/note.js'
 
 const family = '👨‍👩‍👧' // 一個圖案,由 5 個字元組成
 const flag = '🇹🇼' // 一個圖案,由 2 個字元組成
@@ -68,4 +68,16 @@ test('快捷鈕:加上、拿掉、放不下', () => {
   assert.equal(toggleChip('去蔥', '少油', 5), '去蔥、少油')
   assert.equal(toggleChip('去蔥', '少油', 4), null)
   assert.equal(toggleChip('去蔥、少油', '去蔥', 1), '少油') // 拿掉一定可以,就算仍超過上限
+})
+
+test('快捷鈕:判斷有沒有選到', () => {
+  assert.equal(hasChip('', '去蔥'), false)
+  assert.equal(hasChip('去蔥', '去蔥'), true)
+  assert.equal(hasChip('少油、去蔥', '去蔥'), true) // 自己打出相同的字也算
+  assert.equal(hasChip('不要去蔥', '去蔥'), false) // 要整段相同,只是包含不算
+  assert.equal(hasChip('去蔥,少油', '去蔥'), false) // 只認「、」分隔
+  // 按第二次會拿掉,顏色跟著恢復
+  const on = toggleChip('', '去蔥', 10)
+  assert.equal(hasChip(on, '去蔥'), true)
+  assert.equal(hasChip(toggleChip(on, '去蔥', 10), '去蔥'), false)
 })
