@@ -5,7 +5,7 @@
 | 雲端載入哪些設定 | https://code.claude.com/docs/en/cloud-environments.md | 2026-12-28 | 官方文件更新 | [cloud-facts.md](cloud-facts.md) |
 | Projects 執行緒的限制 | https://code.claude.com/docs/en/claude-projects.md | 2026-12-28 | Projects 結束公開測試或文件更新 | [cloud-facts.md](cloud-facts.md) |
 | 雲端 session、連接本機、VM 回收 | https://code.claude.com/docs/en/claude-code-on-the-web.md | 2026-12-28 | 官方文件更新 | [cloud-facts.md](cloud-facts.md) |
-| 雲端排程 | https://code.claude.com/docs/en/routines.md | 2026-12-28 | 研究預覽結束或文件更新 | [cloud-facts.md](cloud-facts.md) |
+| 雲端排程 | https://code.claude.com/docs/en/routines.md 與本專案實測 | 2026-12-31 | 研究預覽結束或文件更新 | [cloud-facts.md](cloud-facts.md) |
 | Auto 模式與權限規則 | https://code.claude.com/docs/en/permission-modes.md | 2026-12-28 | 2027-02-16 的變更生效 | [cloud-facts.md](cloud-facts.md) |
 | Skill 同名優先順序 | https://code.claude.com/docs/en/skills.md | 2026-12-28 | 官方文件更新 | [cloud-facts.md](cloud-facts.md) |
 | 外掛同步到雲端與本機 | https://code.claude.com/docs/en/plugins/loading.md | 2026-12-28 | 官方文件更新 | [cloud-facts.md](cloud-facts.md) |
@@ -17,3 +17,4 @@
 | GitHub Actions 與訂閱權杖 | https://code.claude.com/docs/en/github-actions.md | 2026-12-28 | 官方文件更新 | [cloud-facts.md](cloud-facts.md) |
 | Projects 的建立、環境選擇與設定生效時機 | https://code.claude.com/docs/en/claude-projects.md 、 https://code.claude.com/docs/en/cloud-environments.md | 2026-12-30 | Projects 結束公開測試或文件更新 | [cloud-facts.md](cloud-facts.md) |
 | Projects 實測:跨對話傳訊、執行緒載入的規則與外掛 | 本專案實測與使用者回報 | 2026-12-30 | Projects 結束公開測試或文件更新 | [cloud-facts.md](cloud-facts.md) |
+| GitHub Actions 快取的讀寫權限與主機速度 | https://github.blog/changelog/2026-06-26-read-only-actions-cache-for-untrusted-triggers/ 、 https://github.blog/changelog/2026-09-10-control-github-actions-cache-access-with-cache-mode (只看到搜尋摘要)與本專案實測 | 2026-12-31 | GitHub 調整預設值,或 actionlint 支援 `cache-mode` | [cloud-facts.md](cloud-facts.md) |
