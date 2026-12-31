@@ -25,7 +25,7 @@
 - Hook 可設 onFailure 為 block,失敗時擋下動作;決定優先順序為 deny > defer > ask > allow(hooks.md)。
 - 環境啟動腳本檔案上限 64 KB。執行結果會存成快照,新 session 直接沿用;腳本或允許的網域變更,或約兩天過期後才重新執行(cloud-environments.md)。
 - 啟動腳本結束碼不是 0 時,session 可能無法啟動(cloud-environments.md)。
-- 自己加入的 GitHub 外掛來源要按「檢查更新」或開啟「自動同步」才會更新;同步間隔 UNKNOWN(claude.com/docs/plugins/overview)。
+- 自己加入的 GitHub 外掛來源要按「檢查更新」或開啟「自動同步」才會更新(claude.com/docs/plugins/overview)。文件沒寫同步間隔,實測見「外掛同步與權限詢問」。
 
 ## 權限與安全
 
@@ -89,3 +89,13 @@
 - `workflow_run` 觸發的流程,對主分支的快取預設只能讀;`push` 與 `workflow_dispatch` 可以寫(GitHub Changelog 2026-06-26)。實測:自動合併由 PR 觸發時,紀錄寫 `Cache mode: read`(run 52783575796);由 `finish` 重新啟動時是 `write`(run 52784216457)。
 - `cache-mode: read` 可以把一個工作鎖成唯讀(GitHub Changelog 2026-09-10)。目前最新的 actionlint 1.7.12 還不認得它,會當成錯誤(實測)。
 - 主機速度差很多,最明顯的是第一次打開 Chrome。有紀錄的 37 次裡,25 次在 10 秒內,10 次是 10 到 20 秒,另外兩次是 36 與 44 秒(run 52984044549、52991868607)。
+
+## 外掛同步與權限詢問(2027-01-01 實測)
+
+失效條件:桌面 App 或外掛的同步方式改變。
+
+- 外掛合併進 `main` 後,同步到桌面 App 兩次分別花了 14 與 16 分鐘,App 不用重開。同步到雲端要多久沒有量過。
+- 同步會直接更新原本的資料夾。已經開著的本機對話不用重開,Hook 的判斷就換成新版;比對規則(`hooks.json` 的 `matcher`)會不會一起換沒有測。
+- 雲端對話遇到 Hook 決定為 ask 時,會停下來等使用者,有一次等了 38 分鐘。從外面看像是卡住,紀錄停在還沒有結果的指令上。
+- 等待詢問時傳新訊息給那個對話,詢問會自動關閉,那個動作不會執行。
+- 雲端的系統暫存資料夾是 `/tmp`,Claude 放測試副本的資料夾就在裡面。
