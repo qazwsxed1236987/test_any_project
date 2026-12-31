@@ -74,3 +74,18 @@
 
 - 這次從專案外的雲端對話傳不了訊息給專案對話,由使用者貼上(使用者回報,執行緒沒有重現)。
 - 專案執行緒(工作 2)實際看到:`~/.claude/CLAUDE.md` 存在,標題是「全域工作流程(雲端優先)」,內容有載入對話;技能清單有 flow:coordinator、flow:planner、flow:reviewer、flow:verifier;外掛檔案(含 `hooks/hooks.json`)在 `~/.claude/plugins/synced/` 底下。外掛的 Hook 有沒有實際觸發:沒有測試。
+
+## 雲端排程(2026-12-31 查證)
+
+- 管理頁面是 claude.ai/code/routines。點進排程後,上方的開關可以暫停,名稱旁的選單可以刪除,History 列出每次執行(routines.md)。
+- 每次執行都重新下載 repo 的預設分支,成果推到 `claude/` 開頭的分支。剛好在整點的排程可能晚幾分鐘開始(routines.md)。
+- 在網頁建立時,預設會帶上所有已連接的服務(routines.md)。
+- 實測:從雲端對話用內建工具建立的排程不會帶上 repo,要到管理頁面另外加。測試用的那個已經刪除。
+
+## GitHub Actions 的快取與主機(2026-12-31 查證)
+
+失效條件:GitHub 調整預設值,或 actionlint 支援 `cache-mode`。兩篇公告在雲端環境連不到,只看到搜尋摘要。
+
+- `workflow_run` 觸發的流程,對主分支的快取預設只能讀;`push` 與 `workflow_dispatch` 可以寫(GitHub Changelog 2026-06-26)。實測:自動合併由 PR 觸發時,紀錄寫 `Cache mode: read`(run 52783575796);由 `finish` 重新啟動時是 `write`(run 52784216457)。
+- `cache-mode: read` 可以把一個工作鎖成唯讀(GitHub Changelog 2026-09-10)。目前最新的 actionlint 1.7.12 還不認得它,會當成錯誤(實測)。
+- 主機速度差很多,最明顯的是第一次打開 Chrome。有紀錄的 37 次裡,25 次在 10 秒內,10 次是 10 到 20 秒,另外兩次是 36 與 44 秒(run 52984044549、52991868607)。

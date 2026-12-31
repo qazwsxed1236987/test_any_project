@@ -3,7 +3,7 @@
 # 由 pr.yml 的通知觸發(workflow_run),所以永遠執行 main 上的版本。PR 改了這個檔案或核准規則,影響不到審它自己的這一次。
 # 不用 pull_request_target:GitHub 預設禁止公開 repo 使用它。
 # 這裡有合併權限與 Claude 權杖,不可以讓 PR 的程式碰到,所以分成四個工作,彼此不共用電腦:
-#   policy  看改了哪些檔案,不下載 PR 的內容
+#   policy  看改了哪些檔案,並記下此刻最新的 main;不下載 PR 的內容
 #   verify  會執行 PR 的程式,所以只能讀取,也沒有任何 secret
 #   review  會讀 PR 的內容並使用 Claude 權杖,所以只能讀檔,不能執行指令
 #   finish  唯一能合併的工作,不接觸 PR 的內容
@@ -44,11 +44,16 @@ jobs:
     outputs:
       action: ${{ steps.check.outputs.action }}
       head: ${{ steps.check.outputs.head }}
+      base: ${{ steps.base.outputs.sha }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           ref: ${{ github.event.repository.default_branch }}
           persist-credentials: false
+      # 驗證時把 PR 併進這個提交;合併前如果 main 又前進了,finish 會整個重來。
+      # 只重跑失敗的工作時會沿用舊的提交,所以修好 main 之後,要重跑全部的工作
+      - id: base
+        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
         with:
           node-version: 24
@@ -65,6 +70,7 @@ jobs:
       contents: read
     uses: ./.github/workflows/verify.yml
     with:
+      base: ${{ needs.policy.outputs.base }}
       merge: ${{ needs.policy.outputs.head }}
 
   review:
@@ -148,5 +154,5 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           HEAD_SHA: ${{ needs.policy.outputs.head }}
-          BASE_SHA: ${{ needs.verify.outputs.base }}
+          BASE_SHA: ${{ needs.policy.outputs.base }}
           REVIEW: ${{ needs.review.outputs.result }}
