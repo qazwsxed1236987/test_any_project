@@ -40,6 +40,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
+      # 第一次打開瀏覽器要從硬碟讀很多檔案,約三分之一的主機要十秒以上。先在背景開一次空白頁,檢查畫面時就不用等
+      - name: 先打開一次瀏覽器
+        if: matrix.part != '流程'
+        run: |
+          google-chrome --headless=new --disable-gpu --no-sandbox --user-data-dir="$RUNNER_TEMP/warm-up" \
+            --dump-dom about:blank > /dev/null 2>&1 &
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           persist-credentials: false
@@ -51,12 +57,12 @@ jobs:
         run: git -c user.name=verify -c user.email=verify@localhost merge --no-edit "$MERGE"
         env:
           MERGE: ${{ inputs.merge }}
-      # 被 auto-merge 呼叫時不使用快取,PR 的程式才不會影響到 main 的快取。
+      # 被 auto-merge 呼叫時不使用快取,PR 的程式才不會影響到 main 的快取。手動填了提交時也一樣。
       # 平常兩台主機各用各的快取:共用的話,先跑完的「流程」會搶先存下沒有產品套件的那一份
       - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
         with:
           go-version-file: backend/go.mod
-          cache: ${{ inputs.merge == '' }}
+          cache: ${{ inputs.base == '' && inputs.merge == '' }}
           cache-dependency-path: ${{ matrix.part == '產品' && 'backend/go.sum' || '.github/workflows/verify.yml' }}
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
         with:

@@ -98,6 +98,8 @@ function startServer() {
     };
     child.stdout.on("data", read);
     child.stderr.on("data", read);
+    // 執行檔開不起來,例如被防毒軟體擋下
+    child.on("error", (error) => giveUp(`無法執行伺服器:${error.message}`));
     closed.then((status) => {
       clearTimeout(timer);
       giveUp(`伺服器提早結束(結束碼 ${status})`);

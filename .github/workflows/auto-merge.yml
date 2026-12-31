@@ -50,7 +50,8 @@ jobs:
         with:
           ref: ${{ github.event.repository.default_branch }}
           persist-credentials: false
-      # 驗證時把 PR 併進這個提交;合併前如果 main 又前進了,finish 會整個重來
+      # 驗證時把 PR 併進這個提交;合併前如果 main 又前進了,finish 會整個重來。
+      # 只重跑失敗的工作時會沿用舊的提交,所以修好 main 之後,要重跑全部的工作
       - id: base
         run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
