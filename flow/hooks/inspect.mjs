@@ -7,7 +7,7 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, realpathSync, statSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { isAbsolute, relative, resolve } from "node:path";
+import { isAbsolute, resolve, sep } from "node:path";
 import { CLOSE, OPEN, parse } from "./parse.mjs";
 
 const MAIN_BRANCHES = ["main", "master"];
@@ -22,8 +22,12 @@ const INTERPRETERS = ["python", "python3", "py", "node", "bun", "deno", "ruby", 
 const HTTP_CLIENTS = ["curl", "wget", "invoke-restmethod", "irm", "invoke-webrequest", "iwr"];
 const TOOLS = ["git", "gh", "cmd", ...SHELLS, ...POWERSHELLS, ...EVALS, ...INTERPRETERS, ...HTTP_CLIENTS];
 
-// 依這套流程的約定,名稱是 verify 的 GitHub 流程只執行測試,不部署也不改資料
-const VERIFY_WORKFLOW = "verify(?:\\.ya?ml)?";
+// 依這套流程的約定,名稱是 verify 的 GitHub 流程只執行測試,不部署也不改資料。路徑裡有 # 時,實際送出的是 # 前面那一段
+const VERIFY = /^verify(\.ya?ml)?$/;
+const VERIFY_API = /^[^#?]*\/actions\/workflows\/verify(\.ya?ml)?\/dispatches$/;
+
+// 這些變數會讓 git 改到別的專案
+const GIT_REDIRECT = /\bGIT_(DIR|WORK_TREE|COMMON_DIR|INDEX_FILE|OBJECT_DIRECTORY|CONFIG)/;
 
 const deny = (reason) => ({ decision: "deny", reason });
 const ask = (reason) => ({ decision: "ask", reason });
@@ -69,7 +73,9 @@ export function decide({ tool_name: tool = "", tool_input: input = {}, cwd = pro
   // 沿用既有分頁時,不知道它目前在哪個資料夾
   const start = terminal ? (input.tab_id ? null : (input.cwd ?? cwd)) : cwd;
 
-  const context = { cwd: start, previousCwd: null, stack: [], repos: {}, vars: {} };
+  // guessed:指令的實際內容或位置有一部分是推測的。只用來收回放行,不影響擋下與詢問
+  const guessed = texts.some((text) => GIT_REDIRECT.test(text));
+  const context = { cwd: start, previousCwd: null, stack: [], repos: {}, vars: {}, guessed };
   const verdicts = texts
     .flatMap((text) => (isCode ? commandsInCode(text) : [text]))
     .flatMap((text) => inspect(text, isPowerShell ? "powershell" : "bash", context));
@@ -128,24 +134,26 @@ function inspect(text, shell, context, depth = 0) {
   return verdicts;
 }
 
-function inspectCommand({ words: all, stdin }, before, context, depth) {
+function inspectCommand({ words: all, stdin, guessed: outer }, before, context, depth) {
   if (depth > 5) return [ask("指令巢狀太多層,無法判斷")];
+  const guessed = outer ?? context.guessed;
+  const unsure = guessed || all.some((word) => /[$`]/.test(word));
   rememberVariable(all, context);
   const words = withoutPrefix(all.map((word) => expand(word, context)));
   if (!words.length) return [];
 
   const name = toolName(words[0]);
   const rest = words.slice(1);
-  const again = (next) => inspectCommand({ words: next, stdin }, before, context, depth + 1);
-  const script = (code, shell) => inspect(code, shell, { ...context }, depth + 1);
+  const again = (next) => inspectCommand({ words: next, stdin, guessed: unsure }, before, context, depth + 1);
+  const script = (code, shell) => inspect(code, shell, { ...context, guessed: unsure }, depth + 1);
 
-  if (name === "git") return inspectGit(rest, context, script);
+  if (name === "git") return inspectGit(rest, context, script, unsure);
   if (name === "gh") {
     // 切到某個 PR 的分支;名稱不重要,只要知道已經不在主分支
     if (rest[0] === "pr" && rest[1] === "checkout") setBranch(context, context.cwd, `pr-${rest[2]}`);
-    return inspectGh(rest);
+    return inspectGh(rest, guessed ? [] : all.slice(-rest.length));
   }
-  if (isDynamic(words[0]) && ["push", "merge", "reset", "clean"].includes(rest[0])) return inspectGit(rest, context, script);
+  if (isDynamic(words[0]) && ["push", "merge", "reset", "clean"].includes(rest[0])) return inspectGit(rest, context, script, true);
   if (changeDirectory(name, rest, context)) return [];
   if (START_PROCESS.includes(name)) {
     const flat = startProcessWords(rest);
@@ -330,22 +338,23 @@ function isMain(branch, { cwd }) {
 // git
 // ---------------------------------------------------------------------------
 
-function inspectGit(args, context, script) {
+function inspectGit(args, context, script, unsure) {
   const here = { cwd: context.cwd, repos: context.repos };
   let i = 0;
   for (; i < args.length && args[i].startsWith("-"); i++) {
     const option = args[i];
     if (option === "-C") here.cwd = moveTo(here.cwd, args[++i] ?? "");
-    else if (/^--(git-dir|work-tree)/.test(option)) {
+    else if (option.startsWith("--git-dir")) {
       here.cwd = null;
-      if (!option.includes("=")) i++;
-    } else if (["-c", "--namespace", "--config-env"].includes(option)) {
+      if (option === "--git-dir") i++;
+    } else if (["-c", "--work-tree", "--namespace", "--config-env"].includes(option)) {
       if (option === "-c" && /^alias\./i.test(args[i + 1] ?? "")) return [ask("臨時別名無法判斷實際執行的 git 指令")];
       i++;
     }
   }
   const sub = args[i];
   const rest = args.slice(i + 1);
+  here.exact = !unsure && i === 2 && args[0] === "-C" && isFullPath(args[1]) ? args[1] : null;
   if (sub === undefined) return [];
   if (isDynamic(sub)) return [ask("git 子指令是變數,無法判斷")];
 
@@ -397,19 +406,30 @@ function inspectGit(args, context, script) {
 }
 
 // 會捨棄修改的動作要問。系統暫存資料夾裡的獨立副本是測試用的,捨棄也不影響使用者的專案,所以不問。
-// 要看 .git 實際放在哪裡:git worktree 開出來的資料夾和原本的專案共用分支與暫存,不算獨立副本。
-function discard(reason, { cwd }) {
-  const store = runGit(cwd, ["rev-parse", "--path-format=absolute", "--git-common-dir"]);
-  return store && inTemp(store) ? [] : [ask(reason)];
+// 只有寫成「git -C 完整路徑 子指令」(here.exact)才放行:cd 在背景、管線或別種 shell 裡不一定有效,
+// 照推測的位置放行,可能會捨棄使用者專案的修改。推測在暫存資料夾或不知道在哪時,請 Claude 寫清楚,不拿去問人。
+function discard(reason, { cwd, exact }) {
+  if (exact) return isTempCopy(exact) ? [] : [ask(reason)];
+  if (cwd !== null && !inTemp(cwd)) return [ask(reason)];
+  return [deny("無法確定會捨棄哪個資料夾的修改。請寫成 git -C <完整路徑> <子指令>,路徑直接寫出來,不用變數、cd 或 GIT_DIR(Windows 用 C:/ 開頭),再執行一次")];
 }
 
-function inTemp(path) {
+const isFullPath = (path) => !isDynamic(path) && (process.platform === "win32" ? /^[a-z]:[\\/]/i : /^\//).test(path);
+
+// 工作資料夾與 .git 都要在暫存資料夾裡。git worktree 開出來的資料夾和原本的專案共用分支與暫存,不算獨立副本。
+function isTempCopy(path) {
+  const places = runGit(path, ["rev-parse", "--path-format=absolute", "--show-toplevel", "--git-common-dir"]).split("\n");
+  return places.length === 2 && places.every(inTemp);
+}
+
+const inTemp = (path) => realPath(path).startsWith(realPath(tmpdir()) + sep);
+
+// 換成實際路徑再比,才不會被連結或 Windows 的短檔名影響
+function realPath(path) {
   try {
-    // 換成實際路徑再比,才不會被連結或 Windows 的短檔名影響
-    const inside = relative(realpathSync.native(tmpdir()), realpathSync.native(path));
-    return inside !== "" && !inside.startsWith("..") && !isAbsolute(inside);
+    return realpathSync.native(path);
   } catch {
-    return false;
+    return resolve(path); // 還不存在
   }
 }
 
@@ -548,7 +568,11 @@ const GH_ASK = {
   "gpg-key add": "會新增帳號金鑰",
 };
 
-function inspectGh(args) {
+// written 是展開變數之前的文字,和 args 一一對應;空的代表只能推測。
+// 迴圈裡的 $w 之類的變數可能推測錯,所以要 verify 這個名稱真的寫在指令裡才放行。
+const VERIFY_UNCLEAR = "看起來只是觸發驗證,但無法確定。請把 verify.yml 直接寫在指令裡,不用變數;用 gh workflow run 時緊接在 run 後面。再執行一次";
+
+function inspectGh(args, written) {
   const plain = [];
   for (let i = 0; i < args.length; i++) {
     if (["-R", "--repo", "--hostname"].includes(args[i])) i++;
@@ -559,14 +583,20 @@ function inspectGh(args) {
   if (key === "repo delete") return [deny("不可刪除 repo")];
   if (key === "pr close" && has("-d", "--delete-branch")) return [deny("不可刪除遠端分支")];
   if (key === "pr review" && (has("--approve") || args.some((w) => /^-[bcr]*a/.test(w)))) return [ask("核准 PR 由使用者或自動核准流程決定")];
-  // 只認緊接在 run 後面的名稱,才不會被 -r verify.yml 這種參數騙過
-  if (key === "workflow run" && new RegExp(`^${VERIFY_WORKFLOW}$`).test(args[args.indexOf("run") + 1])) return [];
+  if (key === "workflow run") {
+    const at = args.indexOf("run") + 1;
+    const workflow = args[at] ?? "";
+    if (VERIFY.test(workflow)) return VERIFY.test(written[at]) ? [] : [deny(VERIFY_UNCLEAR)];
+    if (workflow.startsWith("-") && args.some((w) => VERIFY.test(w))) return [deny(VERIFY_UNCLEAR)];
+  }
   if (GH_ASK[key]) return [ask(GH_ASK[key])];
-  return plain[0] === "api" ? inspectGhApi(args.slice(args.indexOf("api") + 1)) : [];
+  const at = args.indexOf("api") + 1;
+  return plain[0] === "api" ? inspectGhApi(args.slice(at), written.slice(at)) : [];
 }
 
-function inspectGhApi(args) {
+function inspectGhApi(args, written) {
   let path;
+  let endpoint;
   let method = "";
   let hasBody = false;
   for (let i = 0; i < args.length; i++) {
@@ -577,9 +607,14 @@ function inspectGhApi(args) {
       hasBody = true;
       if (value === undefined && !/^-[fF]./.test(args[i])) i++;
     } else if (/^(-[Hqtp]|--header|--jq|--template|--preview|--hostname|--cache)$/.test(name)) i += value === undefined ? 1 : 0;
-    else if (!args[i].startsWith("-")) path ??= args[i].replace(/^\//, "").replace(/\?.*$/, "");
+    else if (!args[i].startsWith("-")) {
+      endpoint ??= i;
+      path ??= args[i].replace(/^\//, "").replace(/\?.*$/, "");
+    }
   }
-  return judgeApi(path ?? "", method || (hasBody ? "POST" : "GET"), args.join(" ")); // 有附資料時 gh 會自動用 POST
+  const verb = method || (hasBody ? "POST" : "GET"); // 有附資料時 gh 會自動用 POST
+  if (verb.toUpperCase() === "POST" && VERIFY_API.test(args[endpoint])) return VERIFY_API.test(written[endpoint]) ? [] : [deny(VERIFY_UNCLEAR)];
+  return judgeApi(path ?? "", verb, args.join(" "));
 }
 
 // 用 curl 或 Invoke-RestMethod 直接呼叫 GitHub API
@@ -602,8 +637,6 @@ function judgeApi(path, verb, everything) {
   }
   if (["GET", "HEAD"].includes(method)) return [];
   if (/\/merges?$/.test(path)) return [ask("合併 PR 由使用者決定")];
-  // 路徑裡有 # 時,實際送出的是 # 前面那一段
-  if (method === "POST" && new RegExp(`^[^#]*/actions/workflows/${VERIFY_WORKFLOW}/dispatches$`).test(path)) return [];
   // 開 PR、開議題、留言、加標籤都是日常工作
   const routine =
     (method === "POST" && /\/(pulls|issues)$/.test(path)) ||
