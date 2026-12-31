@@ -253,12 +253,15 @@ test("實際以子程序執行:輸出格式正確,輸入異常時擋下", () => 
 
 test("比對規則只觸發需要檢查的工具", () => {
   const hooks = JSON.parse(readFileSync(new URL("../hooks/hooks.json", import.meta.url), "utf8"));
-  const [{ matcher }] = hooks.hooks.PreToolUse;
   // Claude Code 用正規表示式比對,名稱裡任何位置符合都算,而且工具的舊名稱也會拿來比
-  const fires = (name) => new RegExp(matcher).test(name);
+  const fires = (name) => hooks.hooks.PreToolUse.some(({ matcher }) => new RegExp(matcher).test(name));
   const checked = [
     "Bash",
     "PowerShell",
+    // MCP 伺服器也可能提供 shell 工具
+    "mcp__claude-code__Bash",
+    "mcp__windows-mcp__PowerShell",
+    "mcp__PowerShell__run",
     "mcp__x__ctx_execute",
     "mcp__x__ctx_batch",
     "mcp__terminal__run_in_terminal",
