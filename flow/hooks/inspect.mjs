@@ -26,8 +26,8 @@ const TOOLS = ["git", "gh", "cmd", ...SHELLS, ...POWERSHELLS, ...EVALS, ...INTER
 const VERIFY = /^verify(\.ya?ml)?$/;
 const VERIFY_API = /^[^#?]*\/actions\/workflows\/verify(\.ya?ml)?\/dispatches$/;
 
-// 這些變數會讓 git 改到別的專案
-const GIT_REDIRECT = /\bGIT_(DIR|WORK_TREE|COMMON_DIR|INDEX_FILE|OBJECT_DIRECTORY|CONFIG)/;
+// 這些變數會讓 git 改到別的專案。Windows 的環境變數不分大小寫
+const GIT_REDIRECT = /\bGIT_(DIR|WORK_TREE|COMMON_DIR|INDEX_FILE|OBJECT_DIRECTORY|CONFIG)/i;
 
 const deny = (reason) => ({ decision: "deny", reason });
 const ask = (reason) => ({ decision: "ask", reason });
@@ -409,12 +409,16 @@ function inspectGit(args, context, script, unsure) {
 // 只有寫成「git -C 完整路徑 子指令」(here.exact)才放行:cd 在背景、管線或別種 shell 裡不一定有效,
 // 照推測的位置放行,可能會捨棄使用者專案的修改。推測在暫存資料夾或不知道在哪時,請 Claude 寫清楚,不拿去問人。
 function discard(reason, { cwd, exact }) {
-  if (exact) return isTempCopy(exact) ? [] : [ask(reason)];
+  if (exact) {
+    if (isTempCopy(exact)) return [];
+    if (!inTemp(exact) || existsSync(exact)) return [ask(reason)];
+    return [deny("這個資料夾還不存在,無法確定是不是獨立副本。請先用一個指令建立副本,再用另一個指令捨棄裡面的修改")];
+  }
   if (cwd !== null && !inTemp(cwd)) return [ask(reason)];
   return [deny("無法確定會捨棄哪個資料夾的修改。請寫成 git -C <完整路徑> <子指令>,路徑直接寫出來,不用變數、cd 或 GIT_DIR(Windows 用 C:/ 開頭),再執行一次")];
 }
 
-const isFullPath = (path) => !isDynamic(path) && (process.platform === "win32" ? /^[a-z]:[\\/]/i : /^\//).test(path);
+const isFullPath = (path) => (process.platform === "win32" ? /^([a-z]:[\\/]|[\\/]{2})/i : /^\//).test(path);
 
 // 工作資料夾與 .git 都要在暫存資料夾裡。git worktree 開出來的資料夾和原本的專案共用分支與暫存,不算獨立副本。
 function isTempCopy(path) {

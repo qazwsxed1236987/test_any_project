@@ -173,6 +173,8 @@ test("用完整路徑指定暫存資料夾裡的獨立副本,捨棄修改不用�
     assert.equal(check(`git -C "${copy}" ${discard}; ls`, { tool: "PowerShell" }), "pass", discard);
   }
   assert.equal(check(`cd sub && timeout 5 git -C ${copy} checkout .`), "pass", "位置和前面的 cd 無關");
+  assert.equal(check(`git -C "${slashes(cloneTo(join(temp, "copy (2)")))}" checkout .`), "pass", "名稱有括號");
+  assert.equal(check(`git clone -q . ${copy}-new && git -C ${copy}-new checkout .`), "deny", "同一個指令裡才建立,請 Claude 分成兩次");
   // 暫存資料夾的設定常是連結或 Windows 的短檔名,git 回報的則是實際路徑
   const link = join(root, "temp-link");
   symlinkSync(temp, link, "junction");
@@ -188,6 +190,9 @@ test("用完整路徑指定暫存資料夾裡的獨立副本,捨棄修改不用�
 
 test("用完整路徑指定使用者的專案,捨棄修改要問", () => {
   for (const discard of DISCARDS) assert.equal(check(`git -C "${slashes(work)}" ${discard}`, { cwd: temp }), "ask", discard);
+  assert.equal(check(`git -C "${slashes(cloneTo(join(root, "project (2)")))}" checkout .`), "ask", "名稱有括號");
+  assert.equal(check(`git -C "${slashes(root)}/missing" checkout .`), "ask", "不存在");
+  if (process.platform === "win32") assert.equal(check("git -C //wsl.localhost/Ubuntu/home/u/p checkout ."), "ask", "網路路徑");
 });
 
 test("和原本的專案共用 .git,或工作資料夾在外面,都不算獨立副本", () => {
@@ -225,6 +230,7 @@ test("位置只是推測時絕不放行", () => {
     `git -C ${slashes(copy)} -C ${here} checkout .`,
     `GIT_DIR=${here}/.git git -C ${slashes(copy)} branch -D old`,
     `export GIT_WORK_TREE=${here}; git -C ${slashes(copy)} checkout .`,
+    `git_dir=${here}/.git git -C ${slashes(copy)} stash clear`,
     // 變數可能不是推測的值
     `S=${slashes(copy)}; for S in ${here}; do git -C $S checkout .; done`,
     `S=${slashes(copy)}; for S in ${here}; do timeout 5 git -C $S checkout .; done`,
