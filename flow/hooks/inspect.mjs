@@ -1,13 +1,13 @@
 // 判斷 Claude 要執行的指令會不會造成難以挽回的結果。只看 git、gh 與能合併 PR 的工具:
 //   deny  直接擋下(強制推送、推到主分支、刪除遠端分支…)
-//   ask   跳出詢問,由使用者決定(合併 PR、捨棄整個資料夾的修改…)
+//   ask   跳出詢問,由使用者決定(合併 PR、捨棄整個資料夾的修改…);一定附上中文用意,見 withPurpose
 //   null  不表示意見,照原本的權限流程走
 //
 // 這是護欄,不是安全邊界:寫在腳本檔裡的指令看不到,最後一關仍要靠 GitHub 的分支保護。
 import { execFileSync } from "node:child_process";
-import { existsSync, statSync } from "node:fs";
+import { existsSync, realpathSync, statSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { isAbsolute, resolve } from "node:path";
+import { isAbsolute, relative, resolve } from "node:path";
 import { CLOSE, OPEN, parse } from "./parse.mjs";
 
 const MAIN_BRANCHES = ["main", "master"];
@@ -21,6 +21,9 @@ const KEYWORDS = ["if", "then", "else", "elif", "do", "while", "until", "!", "{"
 const INTERPRETERS = ["python", "python3", "py", "node", "bun", "deno", "ruby", "perl", "php"];
 const HTTP_CLIENTS = ["curl", "wget", "invoke-restmethod", "irm", "invoke-webrequest", "iwr"];
 const TOOLS = ["git", "gh", "cmd", ...SHELLS, ...POWERSHELLS, ...EVALS, ...INTERPRETERS, ...HTTP_CLIENTS];
+
+// 依這套流程的約定,名稱是 verify 的 GitHub 流程只執行測試,不部署也不改資料
+const VERIFY_WORKFLOW = "verify(?:\\.ya?ml)?";
 
 const deny = (reason) => ({ decision: "deny", reason });
 const ask = (reason) => ({ decision: "ask", reason });
@@ -71,6 +74,19 @@ export function decide({ tool_name: tool = "", tool_input: input = {}, cwd = pro
     .flatMap((text) => (isCode ? commandsInCode(text) : [text]))
     .flatMap((text) => inspect(text, isPowerShell ? "powershell" : "bash", context));
   return verdicts.find((v) => v.decision === "deny") ?? verdicts[0] ?? null;
+}
+
+// 要問使用者之前,先確定看得懂在問什麼:指令要在 description 用中文寫用意,沒寫就退回去重寫。
+// 合併 PR 之類的工具沒有指令,原因本身就說明了用意。
+export function withPurpose(verdict, { tool_input: input = {} }) {
+  if (verdict?.decision !== "ask" || !(input.command ?? input.code ?? input.commands)) return verdict;
+  const purpose = String(input.description ?? "").trim().replace(/。$/, "");
+  if ((purpose.match(/\p{Script=Han}/gu) ?? []).length < 5) {
+    return deny(
+      `這個動作要先問使用者:${verdict.reason}。請在 description 用一句繁體中文寫清楚要做什麼、為什麼、會不會改到東西,再執行一次;沒有這個欄位的工具,改用 Bash 或 PowerShell`,
+    );
+  }
+  return ask(`用意:${purpose}。要先問你,因為${verdict.reason}`);
 }
 
 // 其他語言:只看傳給執行函式的字串,例如 os.system("git push")、run(["git", "push"]),當成 shell 指令檢查。
@@ -320,10 +336,10 @@ function inspectGit(args, context, script) {
   for (; i < args.length && args[i].startsWith("-"); i++) {
     const option = args[i];
     if (option === "-C") here.cwd = moveTo(here.cwd, args[++i] ?? "");
-    else if (option.startsWith("--git-dir")) {
+    else if (/^--(git-dir|work-tree)/.test(option)) {
       here.cwd = null;
-      if (option === "--git-dir") i++;
-    } else if (["-c", "--work-tree", "--namespace", "--config-env"].includes(option)) {
+      if (!option.includes("=")) i++;
+    } else if (["-c", "--namespace", "--config-env"].includes(option)) {
       if (option === "-c" && /^alias\./i.test(args[i + 1] ?? "")) return [ask("臨時別名無法判斷實際執行的 git 指令")];
       i++;
     }
@@ -346,21 +362,21 @@ function inspectGit(args, context, script) {
       return inspectSwitch(sub, rest, here, remember);
     case "restore": {
       const indexOnly = (short("S") || long("--staged")) && !(short("W") || long("--worktree"));
-      return !indexOnly && plain.some((p) => isWide(p, here)) ? [ask("會捨棄整個資料夾尚未提交的修改")] : [];
+      return !indexOnly && plain.some((p) => isWide(p, here)) ? discard("會捨棄整個資料夾尚未提交的修改", here) : [];
     }
     case "reset":
-      return long("--hard") ? [ask("reset --hard 會捨棄尚未提交的修改")] : [];
+      return long("--hard") ? discard("reset --hard 會捨棄尚未提交的修改", here) : [];
     case "clean":
       if (short("n") || long("--dry-run")) return [];
-      return short("f") || long("--force") ? [ask("git clean 會永久刪除未追蹤的檔案")] : [];
+      return short("f") || long("--force") ? discard("git clean 會永久刪除未追蹤的檔案", here) : [];
     case "branch":
       if (short("m") || short("M") || long("--move")) {
         if (plain.length === 1) remember(plain[0]);
         return [];
       }
-      return short("D") || short("f") || long("--force") ? [ask("會強制刪除或移動分支")] : [];
+      return short("D") || short("f") || long("--force") ? discard("會強制刪除或移動分支", here) : [];
     case "stash":
-      return ["drop", "clear"].includes(rest[0]) ? [ask("會永久刪除暫存的修改")] : [];
+      return ["drop", "clear"].includes(rest[0]) ? discard("會永久刪除暫存的修改", here) : [];
     case "merge":
       if (long("--abort", "--quit", "--continue")) return [];
       return inspectMerge(plain, here);
@@ -377,6 +393,23 @@ function inspectGit(args, context, script) {
       return [ask("會改寫整個提交歷史")];
     default:
       return [];
+  }
+}
+
+// 會捨棄修改的動作要問。系統暫存資料夾裡的獨立副本是測試用的,捨棄也不影響使用者的專案,所以不問。
+// 要看 .git 實際放在哪裡:git worktree 開出來的資料夾和原本的專案共用分支與暫存,不算獨立副本。
+function discard(reason, { cwd }) {
+  const store = runGit(cwd, ["rev-parse", "--path-format=absolute", "--git-common-dir"]);
+  return store && inTemp(store) ? [] : [ask(reason)];
+}
+
+function inTemp(path) {
+  try {
+    // 換成實際路徑再比,才不會被連結或 Windows 的短檔名影響
+    const inside = relative(realpathSync.native(tmpdir()), realpathSync.native(path));
+    return inside !== "" && !inside.startsWith("..") && !isAbsolute(inside);
+  } catch {
+    return false;
   }
 }
 
@@ -401,7 +434,7 @@ function inspectSwitch(sub, args, here, remember) {
     if (names.length > 1) paths = names.slice(1);
     else if (names.length && isFile(names[0], here)) paths = names;
   }
-  if (paths.length) return paths.some((p) => isWide(p, here)) ? [ask("會捨棄整個資料夾尚未提交的修改")] : [];
+  if (paths.length) return paths.some((p) => isWide(p, here)) ? discard("會捨棄整個資料夾尚未提交的修改", here) : [];
 
   if (names.length) {
     const [name] = names;
@@ -411,7 +444,7 @@ function inspectSwitch(sub, args, here, remember) {
     else remember(track ? name.replace(/^[^/]+\//, "") : name);
   }
   const force = args.some((w) => ["--force", "--discard-changes"].includes(w) || /^-[a-zA-Z]*f/.test(w));
-  return force ? [ask("會捨棄尚未提交的修改")] : [];
+  return force ? discard("會捨棄尚未提交的修改", here) : [];
 }
 
 function isFile(name, here) {
@@ -526,6 +559,8 @@ function inspectGh(args) {
   if (key === "repo delete") return [deny("不可刪除 repo")];
   if (key === "pr close" && has("-d", "--delete-branch")) return [deny("不可刪除遠端分支")];
   if (key === "pr review" && (has("--approve") || args.some((w) => /^-[bcr]*a/.test(w)))) return [ask("核准 PR 由使用者或自動核准流程決定")];
+  // 只認緊接在 run 後面的名稱,才不會被 -r verify.yml 這種參數騙過
+  if (key === "workflow run" && new RegExp(`^${VERIFY_WORKFLOW}$`).test(args[args.indexOf("run") + 1])) return [];
   if (GH_ASK[key]) return [ask(GH_ASK[key])];
   return plain[0] === "api" ? inspectGhApi(args.slice(args.indexOf("api") + 1)) : [];
 }
@@ -567,6 +602,8 @@ function judgeApi(path, verb, everything) {
   }
   if (["GET", "HEAD"].includes(method)) return [];
   if (/\/merges?$/.test(path)) return [ask("合併 PR 由使用者決定")];
+  // 路徑裡有 # 時,實際送出的是 # 前面那一段
+  if (method === "POST" && new RegExp(`^[^#]*/actions/workflows/${VERIFY_WORKFLOW}/dispatches$`).test(path)) return [];
   // 開 PR、開議題、留言、加標籤都是日常工作
   const routine =
     (method === "POST" && /\/(pulls|issues)$/.test(path)) ||

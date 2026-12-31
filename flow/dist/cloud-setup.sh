@@ -1,5 +1,5 @@
 #!/bin/bash
-# 由 flow/scripts/build.mjs 產生,請勿手動修改。版本 0.4.1
+# 由 flow/scripts/build.mjs 產生,請勿手動修改。版本 0.4.2
 # 用途:讓雲端環境的每個 session 都載入同一份全域規則。
 # 先寫好內嵌的版本,再換成 main 上的最新版。讀不到就留著內嵌的,不可以讓 session 開不起來。
 # timeout 限制總時間:伺服器可以要求 curl 等很久再重試,而超過約五分鐘雲端就不會存快取。
@@ -7,7 +7,7 @@ set -e
 mkdir -p ~/.claude
 cd ~/.claude
 cat > CLAUDE.md <<'FLOW_RULES_END'
-<!-- flow 0.4.1 內嵌版本 -->
+<!-- flow 0.4.2 內嵌版本 -->
 # 全域工作流程(雲端優先)
 
 適用所有專案,本機與雲端相同。和較舊的全域規則或角色 Skill 衝突時,以本規則為準。專案的 `CLAUDE.md` 只補充該專案的限制與驗證方式。
@@ -86,5 +86,5 @@ if timeout 40 curl -fsSL --retry 2 --max-time 10 -o latest.md https://raw.github
   mv latest.md CLAUDE.md
   echo "全域規則:已換成 main 上的最新版"
 else
-  echo "全域規則:讀不到最新版,使用內嵌的 0.4.1"
+  echo "全域規則:讀不到最新版,使用內嵌的 0.4.2"
 fi

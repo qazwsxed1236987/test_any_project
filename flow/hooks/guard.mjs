@@ -12,8 +12,9 @@ function respond(decision, reason) {
 }
 
 try {
-  const { decide } = await import("./inspect.mjs");
-  const verdict = decide(JSON.parse(readFileSync(0, "utf8")));
+  const { decide, withPurpose } = await import("./inspect.mjs");
+  const call = JSON.parse(readFileSync(0, "utf8"));
+  const verdict = withPurpose(decide(call), call);
   if (verdict) respond(verdict.decision, verdict.reason);
 } catch (error) {
   // 檢查不了就當作不安全,不可放行

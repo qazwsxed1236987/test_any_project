@@ -12,6 +12,7 @@ const guard = fileURLToPath(new URL("../hooks/guard.mjs", import.meta.url));
 let root;
 let work; // 目前在工作分支 feature 的專案
 let main; // 目前在 main 的專案
+let temp; // 測試時的系統暫存資料夾。上面兩個專案要在它外面,才像使用者真正的專案
 
 const git = (cwd, ...args) => execFileSync("git", args, { cwd, stdio: "pipe" });
 
@@ -27,6 +28,9 @@ before(() => {
   main = join(root, "main");
   mkdirSync(join(work, "src"));
   mkdirSync(join(work, "sub"));
+  temp = join(root, "temp");
+  mkdirSync(temp);
+  for (const name of ["TMPDIR", "TEMP", "TMP"]) process.env[name] = temp;
 });
 after(() => rmSync(root, { recursive: true, force: true }));
 
@@ -122,6 +126,66 @@ table("要由使用者決定的動作會詢問", "ask", [
   "git -c alias.p=push p origin main",
   "powershell -EncodedCommand ZwBpAHQA",
 ]);
+
+table("觸發驗證流程只會執行測試,不用問", "pass", [
+  "gh workflow run verify.yml --ref feature",
+  "gh -R me/x workflow run verify",
+  "gh api -X POST repos/me/x/actions/workflows/verify.yml/dispatches -f ref=feature",
+  'R=repos/me/x; for i in 1 2 3; do gh api -X POST "$R/actions/workflows/verify.yml/dispatches" -f ref=feature; done',
+  "curl -X POST https://api.github.com/repos/me/x/actions/workflows/verify.yaml/dispatches -d '{\"ref\":\"feature\"}'",
+]);
+table("觸發其他流程仍然要問", "ask", [
+  "gh workflow run deploy.yml",
+  "gh workflow run verify-deploy.yml",
+  "gh workflow run -r verify.yml deploy.yml",
+  'gh workflow run "$WORKFLOW"',
+  "gh workflow run",
+  "gh api -X POST repos/me/x/actions/workflows/deploy.yml/dispatches -f ref=main",
+  "gh api -X POST 'repos/me/x/actions/workflows/deploy.yml/dispatches#/actions/workflows/verify.yml/dispatches'",
+  "gh api -X PUT repos/me/x/actions/workflows/verify.yml/disable",
+]);
+
+const DISCARDS = ["git checkout -q .", "git restore .", "git reset --hard HEAD", "git clean -fdx", "git checkout -f feature", "git branch -D old", "git stash clear"];
+
+test("暫存資料夾裡的獨立副本是測試用的,捨棄修改不用問", () => {
+  const copy = join(temp, "copy");
+  git(root, "clone", "-q", work, copy);
+  for (const command of DISCARDS) assert.equal(check(command, { cwd: copy }), "pass", command);
+  const posix = temp.replaceAll("\\", "/").replace(/^([A-Z]):/i, (_, d) => `/${d.toLowerCase()}`);
+  assert.equal(check(`S="${posix}"; cd $S/copy && git status --short\ngit checkout -q . ; rm -f out.txt`), "pass", "先存進變數再 cd");
+  assert.equal(check("git push origin main", { cwd: copy }), "deny", "推送的規則不變");
+  assert.equal(check(`git --work-tree="${work}" checkout .`, { cwd: copy }), "ask", "會改到副本以外的檔案");
+  assert.equal(check(`git --work-tree "${work}" checkout .`, { cwd: copy }), "ask", "會改到副本以外的檔案");
+});
+
+test("暫存資料夾裡的 worktree 和原本的專案共用分支,仍然要問", () => {
+  const linked = join(temp, "linked");
+  git(work, "worktree", "add", "-q", linked);
+  for (const command of DISCARDS) assert.equal(check(command, { cwd: linked }), "ask", command);
+});
+
+test("要詢問時一定附中文用意,沒寫就退回去重寫", () => {
+  const run = (tool_name, tool_input) => {
+    const { stdout } = spawnSync(process.execPath, [guard], { input: JSON.stringify({ tool_name, tool_input, cwd: work }), encoding: "utf8" });
+    return stdout && JSON.parse(stdout).hookSpecificOutput;
+  };
+  const command = "gh pr merge 12";
+  for (const description of [undefined, "", "Merge the pull request", "合併 PR", 5]) {
+    const result = run("Bash", { command, description });
+    assert.equal(result.permissionDecision, "deny", String(description));
+    assert.match(result.permissionDecisionReason, /合併 PR 由使用者決定.*繁體中文/);
+  }
+  for (const tool of ["Bash", "PowerShell"]) {
+    const result = run(tool, { command, description: "把驗證加速的修改合併進 main。" });
+    assert.equal(result.permissionDecision, "ask");
+    assert.equal(result.permissionDecisionReason, "[flow 把關] 用意:把驗證加速的修改合併進 main。要先問你,因為合併 PR 由使用者決定");
+  }
+  assert.match(run("mcp__x__ctx_execute", { language: "shell", code: command }).permissionDecisionReason, /改用 Bash/);
+  assert.equal(run("mcp__github__merge_pull_request", { pullNumber: 3 }).permissionDecision, "ask", "沒有指令的工具照舊直接問");
+  // 本來就擋下或放行的,不看說明
+  assert.match(run("Bash", { command: "git push -f", description: "Force push" }).permissionDecisionReason, /不可強制推送/);
+  assert.equal(run("Bash", { command: "git status", description: "Show status" }), "");
+});
 
 table("日常指令不受影響", "pass", [
   "git status",
