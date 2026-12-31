@@ -12,6 +12,7 @@ const guard = fileURLToPath(new URL("../hooks/guard.mjs", import.meta.url));
 let root;
 let work; // 目前在工作分支 feature 的專案
 let main; // 目前在 main 的專案
+let temp; // 測試時的系統暫存資料夾。上面兩個專案要在它外面,才像使用者真正的專案
 
 const git = (cwd, ...args) => execFileSync("git", args, { cwd, stdio: "pipe" });
 
@@ -27,6 +28,9 @@ before(() => {
   main = join(root, "main");
   mkdirSync(join(work, "src"));
   mkdirSync(join(work, "sub"));
+  temp = join(root, "temp");
+  mkdirSync(temp);
+  for (const name of ["TMPDIR", "TEMP", "TMP"]) process.env[name] = temp;
 });
 after(() => rmSync(root, { recursive: true, force: true }));
 
@@ -122,6 +126,165 @@ table("要由使用者決定的動作會詢問", "ask", [
   "git -c alias.p=push p origin main",
   "powershell -EncodedCommand ZwBpAHQA",
 ]);
+
+table("觸發驗證流程只會執行測試,不用問", "pass", [
+  "gh workflow run verify.yml --ref feature",
+  "gh workflow run verify.yml -R me/x",
+  "gh -R me/x workflow run verify",
+  "timeout 30 gh workflow run verify.yml",
+  "gh api -X POST repos/me/x/actions/workflows/verify.yml/dispatches -f ref=feature",
+  "gh api repos/me/x/actions/workflows/verify.yaml/dispatches -f ref=feature",
+  'R=repos/me/x; for i in 1 2 3; do gh api -X POST "$R/actions/workflows/verify.yml/dispatches" -f ref=feature -f "inputs[base]=$BASE"; done',
+]);
+table("看起來只是觸發驗證但沒寫清楚,請 Claude 重寫,不拿去問人", "deny", [
+  "w=verify.yml; for w in deploy.yml release.yml; do gh workflow run $w; done",
+  "w=verify.yml; timeout 30 gh workflow run $w",
+  'w=verify.yml; bash -c "gh workflow run $w"',
+  "gh workflow run --ref feature verify.yml",
+  "gh workflow run -r verify.yml deploy.yml",
+  'P=repos/me/x/actions/workflows/verify.yml/dispatches; gh api -X POST "$P"',
+]);
+table("觸發其他流程仍然要問", "ask", [
+  "gh workflow run deploy.yml",
+  "gh workflow run deploy.yml -r verify.yml",
+  "gh workflow run verify-deploy.yml",
+  'gh workflow run "$WORKFLOW"',
+  "gh workflow run",
+  "gh api -X POST repos/me/x/actions/workflows/deploy.yml/dispatches -f ref=main",
+  "gh api -X POST repos/me/x/actions/workflows/deploy.yml/dispatches -f note=/actions/workflows/verify.yml/dispatches",
+  "gh api -X POST 'repos/me/x/actions/workflows/deploy.yml/dispatches#/actions/workflows/verify.yml/dispatches'",
+  "gh api -X PUT repos/me/x/actions/workflows/verify.yml/disable",
+  "curl -X POST https://api.github.com/repos/me/x/actions/workflows/verify.yml/dispatches https://api.github.com/repos/me/x/actions/workflows/deploy.yml/dispatches",
+]);
+
+const DISCARDS = ["checkout -q .", "restore .", "reset --hard HEAD", "clean -fdx", "checkout -f feature", "branch -D old", "stash clear"];
+const slashes = (path) => path.replaceAll("\\", "/");
+const bashPath = (path) => slashes(path).replace(/^([A-Z]):/i, (_, d) => `/${d.toLowerCase()}`);
+
+function cloneTo(dir) {
+  git(root, "clone", "-q", work, dir);
+  return dir;
+}
+
+test("用完整路徑指定暫存資料夾裡的獨立副本,捨棄修改不用問", () => {
+  const copy = slashes(cloneTo(join(temp, "exact")));
+  for (const discard of DISCARDS) {
+    assert.equal(check(`git -C ${copy} ${discard}`), "pass", discard);
+    assert.equal(check(`git -C "${copy}" ${discard}; ls`, { tool: "PowerShell" }), "pass", discard);
+  }
+  assert.equal(check(`cd sub && timeout 5 git -C ${copy} checkout .`), "pass", "位置和前面的 cd 無關");
+  assert.equal(check(`git -C "${slashes(cloneTo(join(temp, "copy (2)")))}" checkout .`), "pass", "名稱有括號");
+  assert.equal(check(`git clone -q . ${copy}-new && git -C ${copy}-new checkout .`), "deny", "同一個指令裡才建立,請 Claude 分成兩次");
+  // 暫存資料夾的設定常是連結或 Windows 的短檔名,git 回報的則是實際路徑
+  const link = join(root, "temp-link");
+  symlinkSync(temp, link, "junction");
+  const names = ["TMPDIR", "TEMP", "TMP"];
+  try {
+    for (const name of names) process.env[name] = link;
+    assert.equal(check(`git -C ${copy} checkout .`), "pass", "經由連結");
+  } finally {
+    for (const name of names) process.env[name] = temp;
+  }
+  assert.equal(check(`git -C ${copy} push origin main`), "deny", "推送的規則不變");
+});
+
+test("用完整路徑指定使用者的專案,捨棄修改要問", () => {
+  for (const discard of DISCARDS) assert.equal(check(`git -C "${slashes(work)}" ${discard}`, { cwd: temp }), "ask", discard);
+  assert.equal(check(`git -C "${slashes(cloneTo(join(root, "project (2)")))}" checkout .`), "ask", "名稱有括號");
+  assert.equal(check(`git -C "${slashes(root)}/missing" checkout .`), "ask", "不存在");
+  if (process.platform === "win32") assert.equal(check("git -C //wsl.localhost/Ubuntu/home/u/p checkout ."), "ask", "網路路徑");
+});
+
+test("和原本的專案共用 .git,或工作資料夾在外面,都不算獨立副本", () => {
+  const linked = join(temp, "linked");
+  git(work, "worktree", "add", "-q", linked);
+  const outside = join(root, "outside"); // .git 在暫存資料夾裡,工作資料夾在外面
+  git(cloneTo(join(temp, "store")), "worktree", "add", "-q", outside);
+  const redirected = cloneTo(join(temp, "redirected")); // 設定成改別的資料夾
+  git(redirected, "config", "core.worktree", work);
+  git(root, "init", "-q", temp); // 暫存資料夾本身是 repo:清理會刪到別人的檔案
+  try {
+    for (const dir of [linked, outside, redirected, temp]) {
+      for (const discard of DISCARDS) assert.equal(check(`git -C "${slashes(dir)}" ${discard}`), "ask", `${dir} ${discard}`);
+    }
+  } finally {
+    rmSync(join(temp, ".git"), { recursive: true, force: true });
+  }
+});
+
+test("位置只是推測時絕不放行", () => {
+  const copy = cloneTo(join(temp, "guess"));
+  const [there, here] = [bashPath(copy), bashPath(work)];
+  const bash = [
+    // cd 在背景、管線、群組、函式或條件裡,不影響後面的指令
+    `cd ${there} && npm start &\nsleep 2\ngit checkout .`,
+    `{ cd ${there} && npm test; } 2>&1 | tail -5; git reset --hard`,
+    `cd ${there} | cat; git clean -fd`,
+    `f() { cd ${there}; }; git checkout .`,
+    `[ -f nope ] && cd ${there}; git checkout .`,
+    // 另外指定了別的專案
+    `git --git-dir=${here}/.git -C ${there} stash clear`,
+    `git --work-tree=${here} -C ${slashes(copy)} checkout .`,
+    `git -C ${slashes(copy)} --work-tree ${here} checkout .`,
+    `git -C ${slashes(copy)} -c core.worktree=${here} checkout .`,
+    `git -C ${slashes(copy)} -C ${here} checkout .`,
+    `GIT_DIR=${here}/.git git -C ${slashes(copy)} branch -D old`,
+    `export GIT_WORK_TREE=${here}; git -C ${slashes(copy)} checkout .`,
+    `git_dir=${here}/.git git -C ${slashes(copy)} stash clear`,
+    // 變數可能不是推測的值
+    `S=${slashes(copy)}; for S in ${here}; do git -C $S checkout .; done`,
+    `S=${slashes(copy)}; for S in ${here}; do timeout 5 git -C $S checkout .; done`,
+    `S=${slashes(copy)}; for S in ${here}; do bash -c "git -C $S checkout ."; done`,
+    `git -C ${slashes(temp)}/gues? checkout .`,
+    // 一般的 cd
+    `cd ${there} && git checkout .`,
+    `S=${bashPath(temp)}; cd $S/guess && git status\ngit checkout -q . ; rm -f out.txt`,
+  ];
+  for (const command of bash) assert.notEqual(check(command), "pass", command);
+  for (const command of ["git checkout .", "git reset --hard"]) assert.equal(check(command, { cwd: copy }), "deny", "沒寫位置,請 Claude 寫清楚");
+  // 相對路徑要看指令在哪裡執行,不能從把關程式自己的位置去找
+  const before = process.cwd();
+  process.chdir(temp);
+  try {
+    assert.notEqual(check("git -C guess checkout ."), "pass");
+  } finally {
+    process.chdir(before);
+  }
+  assert.equal(check('cd "$UNKNOWN" && git checkout .'), "deny", "不知道在哪");
+  const windows = [
+    "cd /tmp/guess; git checkout .", // PowerShell 沒有 /tmp,cd 會失敗,接著在原本的專案執行
+    "git -C /tmp/guess checkout .",
+    `cmd /c "cd ${copy} && git checkout ."`,
+    `Start-Job { cd ${copy}; npm start }; git checkout .`,
+    `$env:GIT_DIR = '${work}/.git'; git -C ${slashes(copy)} checkout .`,
+  ];
+  if (process.platform === "win32") for (const command of windows) assert.notEqual(check(command, { tool: "PowerShell" }), "pass", command);
+  const code = `execSync("git -C ${slashes(copy)} checkout .", { env: { GIT_DIR: other } })`;
+  assert.notEqual(decide({ tool_name: "mcp__x__ctx_execute", tool_input: { language: "javascript", code }, cwd: work }), null);
+});
+
+test("要詢問時一定附中文用意,沒寫就退回去重寫", () => {
+  const run = (tool_name, tool_input) => {
+    const { stdout } = spawnSync(process.execPath, [guard], { input: JSON.stringify({ tool_name, tool_input, cwd: work }), encoding: "utf8" });
+    return stdout && JSON.parse(stdout).hookSpecificOutput;
+  };
+  const command = "gh pr merge 12";
+  for (const description of [undefined, "", "Merge the pull request", "合併 PR", 5]) {
+    const result = run("Bash", { command, description });
+    assert.equal(result.permissionDecision, "deny", String(description));
+    assert.match(result.permissionDecisionReason, /合併 PR 由使用者決定.*繁體中文/);
+  }
+  for (const tool of ["Bash", "PowerShell"]) {
+    const result = run(tool, { command, description: "把驗證加速的修改合併進 main。" });
+    assert.equal(result.permissionDecision, "ask");
+    assert.equal(result.permissionDecisionReason, "[flow 把關] 用意:把驗證加速的修改合併進 main。要先問你,因為合併 PR 由使用者決定");
+  }
+  assert.match(run("mcp__x__ctx_execute", { language: "shell", code: command }).permissionDecisionReason, /改用 Bash/);
+  assert.equal(run("mcp__github__merge_pull_request", { pullNumber: 3 }).permissionDecision, "ask", "沒有指令的工具照舊直接問");
+  // 本來就擋下或放行的,不看說明
+  assert.match(run("Bash", { command: "git push -f", description: "Force push" }).permissionDecisionReason, /不可強制推送/);
+  assert.equal(run("Bash", { command: "git status", description: "Show status" }), "");
+});
 
 table("日常指令不受影響", "pass", [
   "git status",
