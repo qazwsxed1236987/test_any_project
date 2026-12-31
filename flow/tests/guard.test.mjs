@@ -1,7 +1,7 @@
 // 執行:node --test "flow/tests/*.test.mjs"
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
@@ -248,6 +248,44 @@ test("實際以子程序執行:輸出格式正確,輸入異常時擋下", () => 
     const result = run(bad);
     assert.equal(result.status, 0, bad);
     assert.equal(decision(result), "deny", bad);
+  }
+});
+
+test("比對規則只觸發需要檢查的工具", () => {
+  const hooks = JSON.parse(readFileSync(new URL("../hooks/hooks.json", import.meta.url), "utf8"));
+  // Claude Code 用正規表示式比對,名稱裡任何位置符合都算,而且工具的舊名稱也會拿來比
+  const fires = (name) => hooks.hooks.PreToolUse.some(({ matcher }) => new RegExp(matcher).test(name));
+  const checked = [
+    "Bash",
+    "PowerShell",
+    // MCP 伺服器也可能提供 shell 工具
+    "mcp__claude-code__Bash",
+    "mcp__windows-mcp__PowerShell",
+    "mcp__PowerShell__run",
+    "mcp__x__ctx_execute",
+    "mcp__x__ctx_batch",
+    "mcp__terminal__run_in_terminal",
+    "mcp__github__merge_pull_request",
+    "mcp__github__pull_request_review_write",
+    "mcp__github__enable_pr_auto_merge",
+    "mcp__github__push_files",
+    "mcp__github__create_or_update_file",
+    "mcp__github__delete_file",
+  ];
+  for (const name of checked) assert.equal(fires(name), true, name);
+  // KillShell 與 KillBash 是 TaskStop 的舊名稱
+  for (const name of ["TaskStop", "KillShell", "KillBash", "BashOutput", "Read"]) assert.equal(fires(name), false, name);
+});
+
+test("停止背景工作放行;缺少 command 的 shell 工具仍然擋下", () => {
+  const run = (tool_name) => {
+    const input = JSON.stringify({ hook_event_name: "PreToolUse", tool_name, tool_input: { task_id: "x" }, cwd: work });
+    return spawnSync(process.execPath, [guard], { input, encoding: "utf8" });
+  };
+  assert.equal(run("TaskStop").status, 0);
+  assert.equal(run("TaskStop").stdout, "");
+  for (const tool of ["Bash", "PowerShell", "mcp__terminal__run_in_terminal"]) {
+    assert.equal(JSON.parse(run(tool).stdout).hookSpecificOutput.permissionDecision, "deny", tool);
   }
 });
 

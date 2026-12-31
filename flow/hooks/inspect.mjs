@@ -41,6 +41,8 @@ const toolName = (word) =>
     .replace(/\.(exe|cmd|bat)$/, "");
 
 export function decide({ tool_name: tool = "", tool_input: input = {}, cwd = process.cwd() }) {
+  // 停止背景工作不會執行指令。hooks.json 的比對規則本來就不會叫到它,這裡是第二道保險
+  if (tool === "TaskStop") return null;
   if (/__(merge_pull_request|\w*auto_merge)$/.test(tool)) {
     return input.enabled === false || /__disable_/.test(tool) ? null : ask("合併 PR 由使用者決定");
   }
