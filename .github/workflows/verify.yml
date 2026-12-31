@@ -1,24 +1,30 @@
-# 在 Linux 上完整驗證一次。
+# 在 Linux 上完整驗證一次。流程與產品互不影響,各用一台主機同時檢查,兩個都通過才算通過。
 #   push               每個分支一推送就驗證,結果也會顯示在 PR 上
 #   pull_request       只用在其他 repo 送來的 PR
 #   workflow_call      由 auto-merge.yml 呼叫,先把 PR 併進最新的 main 再驗證;能不能合併只看這一次
-#   workflow_dispatch  自動合併之後,對 main 再驗證一次
+#   workflow_dispatch  自動合併之後,對 main 再驗證一次。
+#                      改這個檔案時,也可以在合併前填入 base 與 merge,量自動合併的驗證要多久
 name: verify
 
 on:
   push:
   pull_request:
   workflow_dispatch:
+    inputs:
+      base:
+        description: 主分支的提交(平常不用填)
+      merge:
+        description: 先併入這個提交再驗證(平常不用填)
   workflow_call:
     inputs:
+      base:
+        description: 主分支的提交
+        type: string
+        required: true
       merge:
         description: 先併入這個提交再驗證
         type: string
-        default: ""
-    outputs:
-      base:
-        description: 驗證時的主分支提交
-        value: ${{ jobs.verify.outputs.base }}
+        required: true
 
 permissions:
   contents: read
@@ -27,8 +33,10 @@ jobs:
   verify:
     # 自己分支的 PR 已經在 push 時驗證過
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
-    outputs:
-      base: ${{ steps.base.outputs.sha }}
+    strategy:
+      fail-fast: false # 一個失敗時,另一個照樣跑完,一次看到全部的結果
+      matrix:
+        part: [流程, 產品]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -36,31 +44,32 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
-          # 被呼叫時一定要用此刻最新的主分支,不能用事件發生當時的
-          ref: ${{ inputs.merge != '' && github.event.repository.default_branch || '' }}
+          # 由 auto-merge 指定,兩台主機驗證的才會是同一份內容。沒有指定時就是觸發這次驗證的提交
+          ref: ${{ inputs.base }}
       - name: 併入 PR
-        id: base
         if: inputs.merge != ''
-        run: |
-          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
-          git -c user.name=verify -c user.email=verify@localhost merge --no-edit "$MERGE"
+        run: git -c user.name=verify -c user.email=verify@localhost merge --no-edit "$MERGE"
         env:
           MERGE: ${{ inputs.merge }}
-      # 被 auto-merge 呼叫時不使用快取,PR 的程式才不會影響到 main 的快取
+      # 被 auto-merge 呼叫時不使用快取,PR 的程式才不會影響到 main 的快取。
+      # 平常兩台主機各用各的快取:共用的話,先跑完的「流程」會搶先存下沒有產品套件的那一份
       - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
         with:
           go-version-file: backend/go.mod
           cache: ${{ inputs.merge == '' }}
-          cache-dependency-path: backend/go.sum
+          cache-dependency-path: ${{ matrix.part == '產品' && 'backend/go.sum' || '.github/workflows/verify.yml' }}
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
         with:
           node-version: 24
           package-manager-cache: false
       - name: GitHub 流程檔
+        if: matrix.part == '流程'
         run: go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12 -shellcheck=
       - name: 流程外掛
+        if: matrix.part == '流程'
         run: |
           node flow/scripts/build.mjs --check
           node --test "flow/tests/*.test.mjs"
       - name: 產品
+        if: matrix.part == '產品'
         run: node scripts/verify.mjs

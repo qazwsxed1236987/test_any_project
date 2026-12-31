@@ -1,4 +1,4 @@
-// 專案驗證:打包前端 → 測試前端與後端 → 啟動真正的伺服器,用瀏覽器開首頁,再走一遍點餐流程。
+// 專案驗證:打包前端 → 編譯伺服器 → 同時測試前後端,並啟動真正的伺服器,用瀏覽器開首頁,再走一遍點餐流程。
 //   node scripts/verify.mjs
 // Windows、macOS、Linux 都能執行。資料庫、金鑰與備份都放在系統暫存資料夾,不會碰到正式資料。
 import assert from "node:assert/strict";
@@ -170,6 +170,17 @@ async function orderFlow({ url, code }) {
   return `${item.name} × 2 = ${saved.total} 元`;
 }
 
+// 啟動伺服器,再用它檢查畫面與點餐。三步有先後,前一步失敗就不再往下。
+async function tryServer() {
+  activeServer = startServer();
+  let address;
+  await step("啟動伺服器", async () => {
+    address = await activeServer.ready;
+  });
+  await step("瀏覽器畫面", () => firstScreen(address));
+  await step("實際點餐流程", () => orderFlow(address));
+}
+
 let failed = false;
 try {
   const vite = join("node_modules", "vite", "bin", "vite.js");
@@ -180,6 +191,11 @@ try {
   // 前端要先打包:後端編譯時會把打包結果嵌進執行檔
   await step("打包前端", () => run(process.execPath, [vite, "build"], { cwd: frontend }).then(() => ""));
 
+  // 先單獨編譯,後面的靜態檢查與測試就能沿用編譯好的套件。
+  // 三個一起從頭開始的話,相同的套件會各編譯一次,沒有快取時要多花將近一倍的時間
+  await step("編譯伺服器", () => run(go, ["build", "-o", server, "./cmd/server"], { cwd: backend }).then(() => ""));
+
+  // 其餘的互不影響,同時進行
   const results = await Promise.allSettled([
     step("後端靜態檢查", () => run(go, ["vet", "./..."], { cwd: backend }).then(() => "")),
     step("後端測試", () =>
@@ -197,17 +213,9 @@ try {
       await run(process.execPath, ["--test", ...files], { cwd: frontend });
       return `${files.length} 個檔案通過`;
     }),
-    step("編譯伺服器", () => run(go, ["build", "-o", server, "./cmd/server"], { cwd: backend }).then(() => "")),
+    tryServer(),
   ]);
-  if (results.some((r) => r.status === "rejected")) throw new Error("測試或編譯沒有通過");
-
-  activeServer = startServer();
-  let address;
-  await step("啟動伺服器", async () => {
-    address = await activeServer.ready;
-  });
-  await step("瀏覽器畫面", () => firstScreen(address));
-  await step("實際點餐流程", () => orderFlow(address));
+  failed = results.some((result) => result.status === "rejected");
 } catch {
   failed = true; // 細節已由 step 印出
 } finally {
