@@ -20,6 +20,7 @@ const ALWAYS_HUMAN = [
   ".gitmodules",
 ];
 const HOLD_LABEL = "hold"; // 使用者在 PR 加上這個標籤,就不會自動合併
+const MASS_DELETE = 10; // 一個 PR 刪除這麼多檔案就算大量刪除,一律由人看;專案設定不能取消
 
 // 規則寫法:
 //   backend/auth/      這個資料夾裡的所有檔案
@@ -54,7 +55,11 @@ export function evaluate({ policy, pr, files }) {
   // 改名時兩個名稱都要看,否則可以先把檔案搬出受保護的資料夾
   const paths = files.flatMap((file) => [file.filename, file.previous_filename].filter(Boolean));
   const hits = [...new Set(paths)].filter((path) => [...ALWAYS_HUMAN, ...rules].some((rule) => matches(rule, path)));
-  if (hits.length) return result("human", ...hits.map((path) => `改到 \`${path}\``));
+  const reasons = hits.map((path) => `改到 \`${path}\``);
+  // 改名的 status 是 renamed,不會算進來。放在最前面,才不會被很長的檔案清單蓋過
+  const removed = files.filter((file) => file.status === "removed").length;
+  if (removed >= MASS_DELETE) reasons.unshift(`刪除 ${removed} 個檔案(${MASS_DELETE} 個以上一律由人看)`);
+  if (reasons.length) return result("human", ...reasons);
   return result("review", `${files.length} 個檔案都可以自動核准`);
 }
 

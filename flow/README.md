@@ -27,6 +27,7 @@ PR → 通知 → 核准規則 ─┬─ 低風險 → 併進最新的 main 並�
 - 進度在 repo 的 Actions 分頁看 `auto-merge`,不會顯示在 PR 頁面;結果會合併或留言。
 - 高風險清單在 `.github/approval.json`,寫法說明在 `scripts/approve.mjs` 的 `matches`。
 - 核准規則、`flow/`、`.claude/`、`CLAUDE.md`、`.gitattributes` 等會影響審查的檔案一律要人看,專案設定不能取消。
+- 一個 PR 刪除 10 個以上的檔案也一律要人看,專案設定不能取消。改名不算刪除。
 - 不想讓某個 PR 自動合併,就加上 `hold` 標籤;拿掉標籤會重新檢查。
 - 合併後會對 `main` 再驗證一次。`main` 壞掉時,之後的 PR 驗證不會過,也就不會自動合併。
 - 每次審查都會用到你的方案額度。
@@ -60,6 +61,7 @@ PR → 通知 → 核准規則 ─┬─ 低風險 → 併進最新的 main 並�
 2. 執行 `node flow/scripts/build.mjs`,重新產生 `dist/cloud-setup.sh`。
 3. 執行 `node --test "flow/tests/*.test.mjs"`。
 4. 合併進 `main`。改規則不必重新上傳啟動腳本。
+5. 合併後,本機的 `~/.claude/CLAUDE.md` 要另外換,不會自己更新。
 
 ### 多久會更新到雲端
 
@@ -78,7 +80,7 @@ PR → 通知 → 核准規則 ─┬─ 低風險 → 併進最新的 main 並�
 ## 啟用外掛
 
 - **雲端**:在 claude.ai 的外掛頁面加入這個 repo、啟用 `flow`,並開啟這個來源的自動同步。只在本機安裝的外掛不會帶到雲端。
-- **本機**:安裝到使用者範圍,所有專案都會生效。
+- **本機**:已由 claude.ai 帳號同步到桌面 App,不用另外安裝。
 
 ## 本機試用,不影響全域設定
 
