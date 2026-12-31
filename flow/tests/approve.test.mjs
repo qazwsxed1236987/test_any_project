@@ -97,6 +97,29 @@ test("名稱相近的檔案不會誤判", () => {
   assert.equal(matches("scripts/verify.mjs", "x/scripts/verify.mjs"), false);
 });
 
+// 很多個狀態相同的檔案,欄位和 GitHub 的檔案清單一樣
+const manyFiles = (count, status) =>
+  Array.from({ length: count }, (_, i) => ({
+    filename: `docs/${i}.md`,
+    previous_filename: status === "renamed" ? `old/${i}.md` : undefined,
+    status,
+  }));
+
+test("刪除 10 個以上的檔案一定要人看,專案設定不能取消", () => {
+  assert.equal(decide(manyFiles(9, "removed")), "review");
+  assert.equal(decide(manyFiles(10, "removed")), "human");
+  assert.equal(decide(manyFiles(10, "removed"), {}, { needsHuman: [] }), "human");
+  for (const status of ["renamed", "modified", "added"]) assert.equal(decide(manyFiles(10, status)), "review", `${status} 不算刪除`);
+  assert.equal(decide([...manyFiles(9, "removed"), { filename: "a.md", status: "renamed", previous_filename: "b.md" }]), "review");
+});
+
+test("刪除太多檔案時寫明刪了幾個,其他理由也照樣列出", () => {
+  const { reasons } = evaluate({ policy, ...pullRequest([...manyFiles(12, "removed"), "CLAUDE.md"]) });
+  assert.equal(reasons.length, 2);
+  assert.match(reasons[0], /刪除 12 個檔案/);
+  assert.match(reasons[1], /CLAUDE\.md/);
+});
+
 test("檔案清單不完整或規則檔有問題時,不自動核准", () => {
   assert.equal(decide(["README.md"], { changed_files: 2 }), "human");
   assert.equal(decide([], { changed_files: 0 }), "human");
@@ -174,6 +197,7 @@ test("模擬:其他情況都不會合併", () => {
   assert.deepEqual(actions({ review: "" }), ["pr comment"]);
   assert.deepEqual(actions({ review: PASS, base: "" }), [], "沒有驗證紀錄時停止,不可一直重跑");
   assert.deepEqual(actions({ review: PASS, paths: ["flow/hooks/guard.mjs"] }), []);
+  assert.deepEqual(actions({ review: PASS, paths: manyFiles(10, "removed") }), []);
   assert.deepEqual(actions({ review: PASS, change: { head: { sha: "newer", repo: { full_name: "me/x" } } } }), []);
   assert.deepEqual(actions({ review: PASS, change: { labels: [{ name: "hold" }] } }), []);
   assert.deepEqual(actions({ review: PASS, change: { base: { ref: "dev", repo: { default_branch: "main", full_name: "me/x" } } } }), []);
@@ -184,4 +208,6 @@ test("模擬:檢查階段只留言,不合併", () => {
   const [comment] = simulate("check", { paths: ["CLAUDE.md"] });
   assert.equal(comment.action, "pr comment");
   assert.match(comment.input, /需要你看過/);
+  const [deleted] = simulate("check", { paths: manyFiles(10, "removed") });
+  assert.match(deleted.input, /需要你看過[^]*刪除 10 個檔案/);
 });
