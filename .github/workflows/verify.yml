@@ -62,14 +62,15 @@ jobs:
         with:
           node-version: 24
           package-manager-cache: false
+      # 條件寫成「不是另一個」:以後改了名稱卻漏改這裡時,檢查會多跑一次,不會默默少跑
       - name: GitHub 流程檔
-        if: matrix.part == '流程'
+        if: matrix.part != '產品'
         run: go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12 -shellcheck=
       - name: 流程外掛
-        if: matrix.part == '流程'
+        if: matrix.part != '產品'
         run: |
           node flow/scripts/build.mjs --check
           node --test "flow/tests/*.test.mjs"
       - name: 產品
-        if: matrix.part == '產品'
+        if: matrix.part != '流程'
         run: node scripts/verify.mjs
