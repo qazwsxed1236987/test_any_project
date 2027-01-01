@@ -5,7 +5,7 @@ import { api } from '../api.js'
 import { useLive } from '../live.js'
 import { notify, useBusy } from '../ui.js'
 import { money, orderType, paymentMethod } from '../format.js'
-import { pointsFor, redeem } from '../loyalty.js'
+import { paymentFailure, pointsFor, redeem } from '../loyalty.js'
 import MemberLookup from '../components/MemberLookup.vue'
 
 const orderId = Number(useRoute().params.orderId)
@@ -15,13 +15,17 @@ const discount = ref(0)
 const received = ref('')
 const rule = ref(null) // 集點方案
 const foundMember = ref(null)
-const phone = ref('') // 號碼欄的內容
+const lookup = ref(null) // 查會員的元件
 const wantedPoints = ref(0)
 const { busy, run } = useBusy()
 
-const { error, refresh } = useLive(['orders', 'members'], async () => {
-  ;[order.value, rule.value] = await Promise.all([api.order(orderId), api.loyalty()])
-})
+async function load() {
+  const [latestOrder, latestRule] = await Promise.all([api.order(orderId), api.loyalty()])
+  order.value = latestOrder
+  rule.value = latestRule
+  return latestOrder
+}
+const { error } = useLive(['orders', 'members'], load)
 
 const items = computed(() => order.value?.items.filter((i) => i.status !== 'cancelled') ?? [])
 const subtotal = computed(() => order.value?.subtotal ?? 0)
@@ -44,31 +48,39 @@ const quickAmounts = computed(() => [...new Set([due.value, ...[100, 500, 1000].
 
 function clearMember() {
   foundMember.value = null
-  phone.value = ''
   wantedPoints.value = 0
 }
 
-// 收款失敗時重新查一次會員:點數可能剛在別台裝置用掉,或會員剛被刪除。
-// 應收金額跟著變的話,要告訴店員改成多少。回傳要顯示的錯誤。
-async function recheckMember(error) {
-  const before = member.value
-  if (!before) return error
-  const next = () => `應收改為 ${money(due.value)},請確認後再收款`
+// 重新查一次會員,點數可能剛在別台裝置用掉。回傳 true 代表會員已經被刪除。
+async function recheckMember() {
+  if (!member.value) return false
   try {
-    foundMember.value = await api.findMember(before.phone)
+    foundMember.value = await api.findMember(member.value.phone)
   } catch (e) {
-    if (e.status !== 404) return error
+    if (e.status !== 404) return false // 查不到最新狀態,先維持原本的畫面
     clearMember()
-    return new Error(`${before.name}的會員資料剛被刪除。${next()}`)
+    return true
   }
-  return foundMember.value.points === before.points ? error : new Error(`${error.message}。${next()}`)
+  return false
+}
+
+// 收款失敗時更新畫面,並回傳要顯示的錯誤。
+async function explainFailure(error) {
+  const before = { subtotal: subtotal.value, due: due.value }
+  const name = member.value?.name
+  const deleted = (await recheckMember()) ? name : ''
+  try {
+    const latest = await load() // 最後才讀訂單,才判斷得出「是不是其實已經收款」
+    const after = { subtotal: subtotal.value, due: due.value }
+    return new Error(paymentFailure({ error, order: latest, before, after, deleted }))
+  } catch {
+    return error // 讀不到最新的狀態,照原本的錯誤說明
+  }
 }
 
 function pay() {
-  // 收款後就不能補登會員,所以打了號碼卻忘記查詢時先停下來
-  if (usesMember.value && !member.value && phone.value.trim()) {
-    return notify('手機號碼還沒查詢。請先按「查詢」,或清掉號碼再收款', 'error')
-  }
+  // 收款後就不能補登會員,所以查會員做到一半時先停下來
+  if (lookup.value?.unfinished) return notify(lookup.value.unfinished, 'error')
   run(async () => {
     try {
       order.value = await api.checkout(orderId, {
@@ -81,8 +93,7 @@ function pay() {
         expectedTotal: due.value,
       })
     } catch (e) {
-      await refresh()
-      throw await recheckMember(e)
+      throw await explainFailure(e)
     }
   })
 }
@@ -121,7 +132,7 @@ function pay() {
         <div class="amount-due">{{ money(due) }}</div>
 
         <template v-if="usesMember">
-          <MemberLookup v-if="!member" v-model="foundMember" v-model:phone="phone" />
+          <MemberLookup v-if="!member" ref="lookup" v-model="foundMember" />
           <div v-else class="field">
             <div class="line-top">
               <strong class="grow">{{ member.name }}・{{ member.points }} 點</strong>

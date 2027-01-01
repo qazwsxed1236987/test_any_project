@@ -1,15 +1,22 @@
 <script setup>
 // 結帳時用手機號碼查會員,還不是會員就當場加入。v-model 是查到的會員,沒有就是 null。
-// v-model:phone 是號碼欄的內容,結帳畫面用它提醒「打了號碼卻忘記查詢」。
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { api } from '../api.js'
 import { notify, useBusy } from '../ui.js'
 
 const member = defineModel({ type: Object })
-const phone = defineModel('phone', { type: String, required: true })
+const phone = ref('')
 const name = ref('')
 const joining = ref(false) // 查不到這支號碼,顯示加入會員的表單
 const { busy, run } = useBusy()
+
+// 還沒做完的步驟,收款前用來提醒店員;空字串代表沒有。
+// 查過號碼、客人不加入時不用提醒,可以直接收款
+const unfinished = computed(() => {
+  if (joining.value) return name.value.trim() ? '還沒加入會員。請先按「加入會員」,或按「不加入」再收款' : ''
+  return phone.value.trim() ? '手機號碼還沒查詢。請先按「查詢」,或清掉號碼再收款' : ''
+})
+defineExpose({ unfinished }) // 讓結帳畫面讀得到
 
 function find() {
   run(async () => {

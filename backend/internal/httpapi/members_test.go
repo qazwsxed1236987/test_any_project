@@ -73,15 +73,20 @@ func TestMembersOverHTTP(t *testing.T) {
 	}
 
 	// 改方案前估算:只有 5 點,每 10 點才能折抵時就折不了
-	for query, want := range map[string]int{
-		"spendPerPoint=50&redeemPoints=10&redeemAmount=25": 200,
-		"spendPerPoint=50&redeemPoints=abc&redeemAmount=1": 400,
-		"spendPerPoint=50&redeemPoints=0&redeemAmount=1":   400,
-		"redeemPoints=10": 400,
+	for _, tt := range []struct {
+		query string
+		want  int
+		worth string
+	}{
+		{"spendPerPoint=50&redeemPoints=10&redeemAmount=25", 200, `"worth":0}`},
+		{"spendPerPoint=50&redeemPoints=5&redeemAmount=3", 200, `"worth":3}`}, // 三個數字都不同,才看得出有沒有對調
+		{"spendPerPoint=50&redeemPoints=abc&redeemAmount=1", 400, ""},
+		{"spendPerPoint=50&redeemPoints=0&redeemAmount=1", 400, ""},
+		{"redeemPoints=10", 400, ""},
 	} {
-		status, body := call(t, server, "GET", "/api/members/summary?"+query, "")
-		if status != want || (want == 200 && !strings.Contains(body, `"worth":0`)) {
-			t.Errorf("估算 %s:%d %s,預期 %d", query, status, body, want)
+		status, body := call(t, server, "GET", "/api/members/summary?"+tt.query, "")
+		if status != tt.want || !strings.Contains(body, tt.worth) {
+			t.Errorf("估算 %s:%d %s,預期 %d %s", tt.query, status, body, tt.want, tt.worth)
 		}
 	}
 

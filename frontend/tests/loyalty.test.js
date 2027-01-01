@@ -2,7 +2,7 @@
 // 數字和後端 internal/domain/loyalty_test.go 用同一組,兩邊的算法才會一致。
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { describeCashback, describeChanges, pointsFor, redeem, sameRule } from '../src/loyalty.js'
+import { describeCashback, describeChanges, paymentFailure, pointsFor, redeem, sameRule } from '../src/loyalty.js'
 
 const rule = { earning: true, redeeming: true, spendPerPoint: 20, redeemPoints: 1, redeemAmount: 1 }
 const card = { earning: true, redeeming: true, spendPerPoint: 50, redeemPoints: 10, redeemAmount: 25 }
@@ -33,6 +33,27 @@ test('關閉折抵、沒載入、亂打的字都當成不折抵', () => {
   assert.deepEqual(redeem({ ...rule, redeeming: false }, 12, 80, 12), none)
   assert.deepEqual(redeem(null, 12, 80, 12), none)
   for (const wanted of ['', 'abc', undefined, -5]) assert.deepEqual(redeem(rule, 12, 80, wanted), none)
+})
+
+test('收款失敗的說明:只有確定還沒收款時,才能叫店員再收一次', () => {
+  const refused = (message) => ({ message, status: 409 })
+  const lost = { message: '連線中斷,請先重新整理確認' } // 沒有狀態碼:不知道伺服器處理了沒有
+  const [open, paid] = [{ status: 'open' }, { status: 'paid' }]
+  const at = (due, subtotal = 70) => ({ subtotal, due })
+  const say = (error, order, before, after, deleted) => paymentFailure({ error, order, before, after, deleted })
+
+  // 點數剛在別台用掉:還沒收款,說明應收改成多少
+  assert.equal(say(refused('點數不足,目前剩 2 點'), open, at(40), at(68)), '點數不足,目前剩 2 點。應收改為 $68,請確認後再收款')
+  // 回應遺失或別台先收了:就算金額跟著變,也不能提到再收款
+  for (const order of [paid, open]) assert.equal(say(lost, order, at(40), at(68)), lost.message)
+  assert.equal(say(refused('訂單 001 已結帳,無法修改'), paid, at(40), at(68)), '訂單 001 已結帳,無法修改')
+  assert.equal(say(refused('找不到會員'), paid, at(40), at(70), '王小姐'), '找不到會員')
+  // 會員剛被刪除
+  assert.equal(say(refused('找不到會員'), open, at(40), at(70), '王小姐'), '王小姐的會員資料剛被刪除。應收改為 $70,請確認後再收款')
+  assert.equal(say(refused('找不到會員'), open, at(70), at(70), '王小姐'), '王小姐的會員資料剛被刪除。應收仍是 $70,請確認後再收款')
+  // 金額沒變,或後端已經說明新的金額
+  assert.equal(say(refused('實收金額不足,應收 70 元'), open, at(70), at(70)), '實收金額不足,應收 70 元')
+  assert.equal(say(refused('訂單金額已變動為 105 元,請確認後再結帳'), open, at(70), at(105, 105)), '訂單金額已變動為 105 元,請確認後再結帳')
 })
 
 test('回饋比例', () => {
