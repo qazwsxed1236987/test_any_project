@@ -16,9 +16,12 @@ func (q *queries) SalesReport(ctx context.Context, from, to string) (domain.Sale
 	// COALESCE:沒有任何訂單時 SUM 會回 NULL,要換成 0。
 	err := q.db.QueryRowContext(ctx, `
 		SELECT COUNT(*), COALESCE(SUM(o.guests), 0), COALESCE(SUM(o.subtotal), 0),
-			COALESCE(SUM(o.discount), 0), COALESCE(SUM(o.total), 0)
+			COALESCE(SUM(o.discount), 0), COALESCE(SUM(o.points_discount), 0),
+			COALESCE(SUM(o.points_used), 0), COALESCE(SUM(o.points_earned), 0), COALESCE(SUM(o.total), 0)
 		FROM orders o WHERE`+paidBetween, from, to).
-		Scan(&r.Summary.Orders, &r.Summary.Guests, &r.Summary.Subtotal, &r.Summary.Discount, &r.Summary.Revenue)
+		Scan(&r.Summary.Orders, &r.Summary.Guests, &r.Summary.Subtotal,
+			&r.Summary.Discount, &r.Summary.PointsDiscount,
+			&r.Summary.PointsUsed, &r.Summary.PointsEarned, &r.Summary.Revenue)
 	if err != nil {
 		return r, translate(err, "報表總計")
 	}

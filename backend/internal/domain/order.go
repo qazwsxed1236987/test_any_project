@@ -102,6 +102,13 @@ type Order struct {
 	PaidDate      string        `json:"paidDate"` // 結帳營業日,報表以此歸帳
 	PaidHour      int           `json:"paidHour"`
 	Items         []OrderItem   `json:"items"`
+
+	// 會員集點。和單價一樣是結帳當下的快照,之後改集點方案或刪除會員都不影響。
+	MemberID       *int64 `json:"-"`              // 前端用不到會員編號,所以不輸出
+	PointsUsed     int    `json:"pointsUsed"`     // 折抵用掉的點數
+	PointsDiscount int    `json:"pointsDiscount"` // 點數折抵的金額
+	PointsEarned   int    `json:"pointsEarned"`   // 這次得到的點數
+	PointsBalance  *int   `json:"pointsBalance"`  // 結帳後剩餘的點數;null 代表沒有會員
 }
 
 // FormatNumber 把流水號變成顯示用的單號。
@@ -116,7 +123,7 @@ func (o *Order) Recalculate() {
 		}
 	}
 	o.Subtotal = subtotal
-	o.Total = subtotal - o.Discount
+	o.Total = subtotal - o.Discount - o.PointsDiscount
 }
 
 // Summary 產生座位圖用的摘要。
@@ -184,12 +191,16 @@ type Payment struct {
 	// ExpectedTotal 是收銀畫面上顯示的應收金額。
 	// 如果結帳瞬間有人加點,金額對不上就拒絕,避免少收錢(樂觀鎖的簡化版)。
 	ExpectedTotal *int `json:"expectedTotal"`
+
+	MemberPhone string `json:"memberPhone"` // 要集點的會員;空字串代表不集點
+	UsePoints   int    `json:"usePoints"`   // 要折抵的點數
 }
 
 // Checkout 把訂單結帳。所有檢查通過後才修改 o,失敗時 o 保持原狀。
 //
+// member 是要集點的會員,nil 代表沒有會員。
 // now 由呼叫端傳入(而不是在裡面呼叫 time.Now),測試才能控制時間。
-func (o *Order) Checkout(p Payment, now time.Time) error {
+func (o *Order) Checkout(p Payment, member *PayingMember, now time.Time) error {
 	if err := o.RequireOpen(); err != nil {
 		return err
 	}
@@ -208,6 +219,9 @@ func (o *Order) Checkout(p Payment, now time.Time) error {
 	}
 	next.Discount = p.Discount
 	next.Recalculate()
+	if err := next.applyPoints(member, p.UsePoints); err != nil {
+		return err
+	}
 
 	if p.ExpectedTotal != nil && *p.ExpectedTotal != next.Total {
 		return Conflict("訂單金額已變動為 %d 元,請確認後再結帳", next.Total)
@@ -231,6 +245,29 @@ func (o *Order) Checkout(p Payment, now time.Time) error {
 	next.PaidDate = now.Format(time.DateOnly)
 	next.PaidHour = now.Hour()
 	*o = next
+	return nil
+}
+
+// applyPoints 套用點數:先扣掉折抵的金額,再用實付的金額計算這次得到幾點。
+// 要在整單折扣算完之後呼叫。
+func (o *Order) applyPoints(m *PayingMember, use int) error {
+	if m == nil {
+		if use != 0 {
+			return Invalid("請先選擇會員,才能折抵點數")
+		}
+		return nil
+	}
+	discount, err := m.Rule.DiscountFor(use, m.Member.Points, o.Total)
+	if err != nil {
+		return err
+	}
+	o.MemberID = &m.Member.ID
+	o.PointsUsed = use
+	o.PointsDiscount = discount
+	o.Recalculate()
+	o.PointsEarned = m.Rule.PointsFor(o.Total)
+	balance := m.Member.Points - o.PointsUsed + o.PointsEarned
+	o.PointsBalance = &balance
 	return nil
 }
 

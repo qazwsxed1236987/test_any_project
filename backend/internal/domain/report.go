@@ -13,14 +13,17 @@ type SalesReport struct {
 	ByItem     []ItemSales     `json:"byItem"`
 }
 
-// SalesSummary 是總計。Revenue = Subtotal - Discount。
+// SalesSummary 是總計。Revenue = Subtotal - Discount - PointsDiscount。
 type SalesSummary struct {
-	Orders        int `json:"orders"`
-	Guests        int `json:"guests"`
-	Subtotal      int `json:"subtotal"`
-	Discount      int `json:"discount"`
-	Revenue       int `json:"revenue"`
-	AverageTicket int `json:"averageTicket"` // 平均客單價(四捨五入到元)
+	Orders         int `json:"orders"`
+	Guests         int `json:"guests"`
+	Subtotal       int `json:"subtotal"`
+	Discount       int `json:"discount"`
+	PointsDiscount int `json:"pointsDiscount"` // 點數折抵的金額
+	PointsUsed     int `json:"pointsUsed"`     // 折抵用掉的點數
+	PointsEarned   int `json:"pointsEarned"`   // 給出去的點數
+	Revenue        int `json:"revenue"`
+	AverageTicket  int `json:"averageTicket"` // 平均客單價(四捨五入到元)
 }
 
 // DaySales 是單日營收。

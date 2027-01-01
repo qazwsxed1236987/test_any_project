@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"net/http"
+	"strconv"
 
 	"snackpos/internal/domain"
 	"snackpos/internal/service"
@@ -49,8 +50,25 @@ func (a *api) listMembers(w http.ResponseWriter, r *http.Request) error {
 	return respond(a, w, http.StatusOK, members, err)
 }
 
+// memberSummary 回傳會員總計。網址帶了集點方案的三個數字時,改用它來估算,
+// 店長儲存新方案之前就能看到影響。
 func (a *api) memberSummary(w http.ResponseWriter, r *http.Request) error {
-	summary, err := a.svc.MemberSummary(r.Context())
+	var rule *domain.LoyaltyRule
+	if r.URL.RawQuery != "" {
+		rule = &domain.LoyaltyRule{}
+		for name, field := range map[string]*int{
+			"spendPerPoint": &rule.SpendPerPoint,
+			"redeemPoints":  &rule.RedeemPoints,
+			"redeemAmount":  &rule.RedeemAmount,
+		} {
+			n, err := strconv.Atoi(r.URL.Query().Get(name))
+			if err != nil {
+				return domain.Invalid("集點方案的金額與點數需為整數")
+			}
+			*field = n
+		}
+	}
+	summary, err := a.svc.MemberSummary(r.Context(), rule)
 	return respond(a, w, http.StatusOK, summary, err)
 }
 

@@ -162,6 +162,11 @@ func (a *api) setItemStatus(w http.ResponseWriter, r *http.Request) error {
 		return domain.Forbidden("取消餐點請由外場人員操作")
 	}
 	order, err := a.svc.SetItemStatus(r.Context(), id, itemID, in.Status)
+	if currentUser(r).Role == domain.RoleKitchen {
+		// 廚房不能看會員資料,點數也不回傳。折抵的金額併進折扣,否則和總計相減就看得出來。
+		order.Discount += order.PointsDiscount
+		order.PointsUsed, order.PointsDiscount, order.PointsEarned, order.PointsBalance = 0, 0, 0, nil
+	}
 	return respond(a, w, http.StatusOK, order, err)
 }
 
@@ -189,7 +194,7 @@ func (a *api) checkout(w http.ResponseWriter, r *http.Request) error {
 	if err := decodeJSON(w, r, &in); err != nil {
 		return err
 	}
-	order, err := a.svc.Checkout(r.Context(), id, in)
+	order, err := a.svc.Checkout(r.Context(), currentUser(r).ID, id, in)
 	return respond(a, w, http.StatusOK, order, err)
 }
 

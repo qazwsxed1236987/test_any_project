@@ -77,6 +77,7 @@ const hourData = computed(() => {
       <div class="card tile"><div class="muted">平均客單價</div><div class="value">{{ money(report.summary.averageTicket) }}</div></div>
       <div class="card tile"><div class="muted">內用來客</div><div class="value">{{ report.summary.guests }}</div></div>
       <div class="card tile"><div class="muted">折扣(餐點金額 {{ money(report.summary.subtotal) }})</div><div class="value">{{ money(report.summary.discount) }}</div></div>
+      <div class="card tile"><div class="muted">點數折抵(用掉 {{ report.summary.pointsUsed }} 點,給出 {{ report.summary.pointsEarned }} 點)</div><div class="value">{{ money(report.summary.pointsDiscount) }}</div></div>
     </div>
 
     <div v-if="!report.summary.orders" class="card empty">這段期間沒有已結帳的訂單</div>

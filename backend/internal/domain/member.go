@@ -65,6 +65,7 @@ type MemberList struct {
 type MemberSummary struct {
 	Members int `json:"members"`
 	Points  int `json:"points"` // 所有會員手上還沒用掉的點數
+	Worth   int `json:"worth"`  // 這些點數最多可以折抵幾元
 }
 
 // PointKind 是點數增減的原因。
@@ -78,12 +79,13 @@ const (
 
 // PointEntry 是一筆點數增減紀錄。
 type PointEntry struct {
-	ID       int64     `json:"id"`
-	MemberID int64     `json:"memberId"`
-	OrderID  *int64    `json:"orderId"` // 手動調整沒有訂單,所以用指標表示「可以沒有值」
-	Kind     PointKind `json:"kind"`
-	Points   int       `json:"points"` // 增加是正數,減少是負數
-	Reason   string    `json:"reason"`
+	ID        int64     `json:"id"`
+	MemberID  int64     `json:"memberId"`
+	OrderID   *int64    `json:"orderId"`   // 手動調整沒有訂單,所以用指標表示「可以沒有值」
+	OrderName string    `json:"orderName"` // 顯示用的營業日與單號,例如 2026-12-01 003
+	Kind      PointKind `json:"kind"`
+	Points    int       `json:"points"` // 增加是正數,減少是負數
+	Reason    string    `json:"reason"`
 
 	// 操作的帳號。0 代表不是由登入的帳號操作。
 	// 顯示名稱可以重複,所以讀出來時連帳號一起附上,才分得出是誰。

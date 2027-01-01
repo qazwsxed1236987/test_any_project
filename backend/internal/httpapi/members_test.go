@@ -68,8 +68,26 @@ func TestMembersOverHTTP(t *testing.T) {
 	if status != 200 || !strings.HasPrefix(body, `{"members":[{"id":1,"phone":"0900000001","name":"王小姐","points":5,`) || !strings.HasSuffix(strings.TrimSpace(body), `}],"total":1}`) {
 		t.Errorf("會員名單 %d %s", status, body)
 	}
-	if status, body = call(t, server, "GET", "/api/members/summary", ""); status != 200 || strings.TrimSpace(body) != `{"members":1,"points":5}` {
+	if status, body = call(t, server, "GET", "/api/members/summary", ""); status != 200 || strings.TrimSpace(body) != `{"members":1,"points":5,"worth":5}` {
 		t.Errorf("總計 %d %s", status, body)
+	}
+
+	// 改方案前估算:只有 5 點,每 10 點才能折抵時就折不了
+	for _, tt := range []struct {
+		query string
+		want  int
+		worth string
+	}{
+		{"spendPerPoint=50&redeemPoints=10&redeemAmount=25", 200, `"worth":0}`},
+		{"spendPerPoint=50&redeemPoints=5&redeemAmount=3", 200, `"worth":3}`}, // 三個數字都不同,才看得出有沒有對調
+		{"spendPerPoint=50&redeemPoints=abc&redeemAmount=1", 400, ""},
+		{"spendPerPoint=50&redeemPoints=0&redeemAmount=1", 400, ""},
+		{"redeemPoints=10", 400, ""},
+	} {
+		status, body := call(t, server, "GET", "/api/members/summary?"+tt.query, "")
+		if status != tt.want || !strings.Contains(body, tt.worth) {
+			t.Errorf("估算 %s:%d %s,預期 %d %s", tt.query, status, body, tt.want, tt.worth)
+		}
 	}
 
 	// 店長修改集點方案,外場查得到新的設定
@@ -117,6 +135,51 @@ func TestLookupLimitPerAccount(t *testing.T) {
 	}
 }
 
+// 結帳集點走真正的 HTTP。廚房更新進度時會收到整張訂單,裡面不能有會員的點數。
+func TestCheckoutWithMemberOverHTTP(t *testing.T) {
+	server := newTestServer(t)
+	waiter, cook := loginJar(t, server, "waiter"), loginJar(t, server, "cook")
+	call(t, server, "POST", "/api/members", `{"phone":"0900000001","name":"王小姐"}`)
+	call(t, server, "POST", "/api/members/1/points", `{"points":10,"reason":"開店禮"}`)
+	call(t, server, "POST", "/api/orders", `{"type":"takeout","items":[{"menuItemId":1,"qty":2}]}`)
+
+	checkout := `{"method":"cash","received":100,"expectedTotal":60,"memberPhone":"0900000001","usePoints":10}`
+	if got := as(t, server, cook, "POST", "/api/orders/1/checkout", checkout); got != 403 {
+		t.Errorf("廚房結帳 = %d,預期 403", got)
+	}
+	if got := as(t, server, waiter, "POST", "/api/orders/1/checkout", checkout); got != 200 {
+		t.Fatalf("外場結帳 = %d", got)
+	}
+	_, body := call(t, server, "GET", "/api/orders/1", "")
+	for _, want := range []string{`"total":60`, `"pointsUsed":10`, `"pointsDiscount":10`, `"pointsEarned":3`, `"pointsBalance":3`} {
+		if !strings.Contains(body, want) {
+			t.Errorf("訂單沒有 %s: %s", want, body)
+		}
+	}
+	if _, history := call(t, server, "GET", "/api/members/1/points", ""); !strings.Contains(history, `"username":"waiter"`) {
+		t.Errorf("點數紀錄應該記下結帳的帳號: %s", history)
+	}
+	if _, report := call(t, server, "GET", "/api/reports/sales", ""); !strings.Contains(report, `"pointsDiscount":10`) || !strings.Contains(report, `"revenue":60`) {
+		t.Errorf("報表錯誤: %s", report)
+	}
+
+	server.Client().Jar = cook
+	status, body := call(t, server, "PUT", "/api/orders/1/items/1/status", `{"status":"cooking"}`)
+	if status != 200 {
+		t.Fatalf("廚房更新進度 %d %s", status, body)
+	}
+	for _, want := range []string{`"subtotal":70,"discount":10,"total":60`, `"pointsUsed":0,"pointsDiscount":0,"pointsEarned":0,"pointsBalance":null`} {
+		if !strings.Contains(body, want) {
+			t.Errorf("廚房不該看得出會員用了點數,回應沒有 %s: %s", want, body)
+		}
+	}
+	// 只是不給廚房看,訂單本身沒有被改掉
+	server.Client().Jar = waiter
+	if _, body := call(t, server, "GET", "/api/orders/1", ""); !strings.Contains(body, `"discount":0,"total":60`) || !strings.Contains(body, `"pointsDiscount":10`) {
+		t.Errorf("廚房更新進度後,訂單的點數變了: %s", body)
+	}
+}
+
 // 手機號碼與稱呼是個資,不可以寫進紀錄檔。
 func TestMemberDataNotLogged(t *testing.T) {
 	store, err := sqlite.Open(t.Context(), filepath.Join(t.TempDir(), "test.db"))
@@ -138,6 +201,7 @@ func TestMemberDataNotLogged(t *testing.T) {
 		{"POST", "/api/members", `{"phone":"0900000001","name":"王小姐"}`}, // 號碼重複的錯誤
 		{"GET", "/api/members/lookup?phone=0900000001", ""},
 		{"GET", "/api/members?q=0900000001", ""},
+		{"POST", "/api/orders/999/checkout", `{"method":"card","memberPhone":"0900000001"}`},
 	} {
 		as(t, server, boss, request[0], request[1], request[2])
 	}

@@ -58,7 +58,8 @@ func TestUpgradeKeepsOrders(t *testing.T) {
 		t.Fatal(err)
 	}
 	if order.Status != domain.OrderPaid || order.Subtotal != 70 || order.Discount != 5 || order.Total != 65 ||
-		order.Received != 100 || order.Change != 35 || len(order.Items) != 1 {
+		order.Received != 100 || order.Change != 35 || len(order.Items) != 1 ||
+		order.MemberID != nil || order.PointsUsed != 0 || order.PointsDiscount != 0 || order.PointsEarned != 0 || order.PointsBalance != nil {
 		t.Errorf("升級後訂單變了: %+v", order)
 	}
 	report, err := store.SalesReport(ctx, "2026-12-01", "2026-12-01")

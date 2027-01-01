@@ -28,7 +28,8 @@ async function request(method, path, body) {
   if (!response.ok) {
     // 登入過期:回到登入畫面(登入本身的 401 只是密碼錯誤)
     if (response.status === 401 && path !== '/auth/login') onUnauthorized()
-    throw new Error(data?.error || `伺服器錯誤(${response.status})`)
+    // 附上狀態碼,呼叫端才分得出「找不到」和其他錯誤
+    throw Object.assign(new Error(data?.error || `伺服器錯誤(${response.status})`), { status: response.status })
   }
   return data
 }
@@ -64,6 +65,14 @@ export const api = {
   checkout: (orderId, payment) => request('POST', `/orders/${orderId}/checkout`, payment),
   cancelOrder: (orderId) => request('POST', `/orders/${orderId}/cancel`),
   kitchen: () => request('GET', '/kitchen'),
+
+  loyalty: () => request('GET', '/loyalty'),
+  saveLoyalty: (rule) => request('PUT', '/loyalty', rule),
+  findMember: (phone) => request('GET', `/members/lookup?${new URLSearchParams({ phone })}`),
+  joinMember: (member) => request('POST', '/members', member),
+  // 帶入集點方案時,會用它估算會員手上的點數最多可以折抵幾元
+  memberSummary: ({ spendPerPoint, redeemPoints, redeemAmount } = {}) =>
+    request('GET', '/members/summary' + (spendPerPoint ? `?${new URLSearchParams({ spendPerPoint, redeemPoints, redeemAmount })}` : '')),
 
   salesReport: (from, to) => request('GET', `/reports/sales?${new URLSearchParams({ from, to })}`),
   salesCsvUrl: (from, to) => `/api/reports/sales.csv?${new URLSearchParams({ from, to })}`,

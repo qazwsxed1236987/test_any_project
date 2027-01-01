@@ -22,7 +22,8 @@ const (
 type MemberRepository interface {
 	// SearchMembers 用手機號碼或稱呼的一部分找會員,新加入的在前,最多列出 limit 位;空字串代表不限條件。
 	SearchMembers(ctx context.Context, keyword string, limit int) (domain.MemberList, error)
-	MemberSummary(ctx context.Context) (domain.MemberSummary, error)
+	// MemberSummary 的 Worth 依照 rule 的折抵規則計算。
+	MemberSummary(ctx context.Context, rule domain.LoyaltyRule) (domain.MemberSummary, error)
 	GetMember(ctx context.Context, id int64) (domain.Member, error)
 	GetMemberByPhone(ctx context.Context, phone string) (domain.Member, error)
 	CreateMember(ctx context.Context, member *domain.Member) error
@@ -94,9 +95,26 @@ func (s *Service) Members(ctx context.Context, keyword string) (domain.MemberLis
 	return list, err
 }
 
-// MemberSummary 回傳會員人數與還沒用掉的總點數。
-func (s *Service) MemberSummary(ctx context.Context) (domain.MemberSummary, error) {
-	return s.store.MemberSummary(ctx)
+// MemberSummary 回傳會員人數、還沒用掉的總點數,以及這些點數可以折抵幾元。
+// rule 是用來估算的方案;nil 代表目前的方案。
+func (s *Service) MemberSummary(ctx context.Context, rule *domain.LoyaltyRule) (domain.MemberSummary, error) {
+	var summary domain.MemberSummary
+	err := s.store.InTx(ctx, func(repo Repository) error {
+		if rule == nil {
+			current, err := repo.GetLoyaltyRule(ctx)
+			if err != nil {
+				return err
+			}
+			rule = &current
+		}
+		if err := rule.Validate(); err != nil {
+			return err
+		}
+		var err error
+		summary, err = repo.MemberSummary(ctx, *rule)
+		return err
+	})
+	return summary, err
 }
 
 // modifyMember 是修改會員的共用骨架:交易內讀出會員 → 套用變更 → 重新讀出結果。
@@ -147,6 +165,58 @@ func (s *Service) AdjustPoints(ctx context.Context, actorID, id int64, adjustmen
 			CreatedAt: s.now(),
 		})
 	})
+}
+
+// payingMember 查出結帳要集點的會員與目前的集點方案;phone 是空字串時回傳 nil。
+//
+// 要在結帳的交易內呼叫:查到的點數才會是最新的,同一位會員的點數不會被兩張單重複折抵。
+func payingMember(ctx context.Context, repo Repository, phone string) (*domain.PayingMember, error) {
+	if phone == "" {
+		return nil, nil
+	}
+	phone, err := domain.ParsePhone(phone)
+	if err != nil {
+		return nil, err
+	}
+	member, err := repo.GetMemberByPhone(ctx, phone)
+	if err != nil {
+		return nil, err
+	}
+	rule, err := repo.GetLoyaltyRule(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return &domain.PayingMember{Member: member, Rule: rule}, nil
+}
+
+// addOrderPoints 把訂單用掉與得到的點數寫進紀錄。
+func addOrderPoints(ctx context.Context, repo Repository, actorID int64, order domain.Order, now time.Time) error {
+	if order.MemberID == nil {
+		return nil
+	}
+	for _, change := range []struct {
+		kind   domain.PointKind
+		points int
+	}{
+		{domain.PointRedeem, -order.PointsUsed},
+		{domain.PointEarn, order.PointsEarned},
+	} {
+		if change.points == 0 {
+			continue
+		}
+		err := repo.AddPointEntry(ctx, domain.PointEntry{
+			MemberID:  *order.MemberID,
+			OrderID:   &order.ID,
+			UserID:    actorID,
+			Kind:      change.kind,
+			Points:    change.points,
+			CreatedAt: now,
+		})
+		if err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // DeleteMember 刪除會員的手機號碼、稱呼與點數紀錄,無法復原。訂單與營業額不受影響。
