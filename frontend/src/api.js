@@ -73,6 +73,12 @@ export const api = {
   // 帶入集點方案時,會用它估算會員手上的點數最多可以折抵幾元
   memberSummary: ({ spendPerPoint, redeemPoints, redeemAmount } = {}) =>
     request('GET', '/members/summary' + (spendPerPoint ? `?${new URLSearchParams({ spendPerPoint, redeemPoints, redeemAmount })}` : '')),
+  members: (q) => request('GET', `/members?${new URLSearchParams({ q })}`),
+  saveMember: (id, member) => request('PUT', `/members/${id}`, member),
+  deleteMember: (id) => request('DELETE', `/members/${id}`),
+  // 一位會員最新的資料與點數紀錄
+  memberDetail: (id) => request('GET', `/members/${id}/points`),
+  adjustPoints: (id, change) => request('POST', `/members/${id}/points`, change),
 
   salesReport: (from, to) => request('GET', `/reports/sales?${new URLSearchParams({ from, to })}`),
   salesCsvUrl: (from, to) => `/api/reports/sales.csv?${new URLSearchParams({ from, to })}`,

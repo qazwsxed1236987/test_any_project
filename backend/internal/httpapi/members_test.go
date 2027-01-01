@@ -60,7 +60,8 @@ func TestMembersOverHTTP(t *testing.T) {
 		t.Fatalf("調整點數 %d %s", status, body)
 	}
 	status, body = call(t, server, "GET", "/api/members/1/points", "")
-	if status != 200 || !strings.Contains(body, `"username":"boss"`) || !strings.Contains(body, "補上次漏集") {
+	if status != 200 || !strings.Contains(body, `"username":"boss"`) || !strings.Contains(body, "補上次漏集") ||
+		!strings.HasPrefix(body, `{"member":{"id":1,`) || !strings.HasSuffix(strings.TrimSpace(body), `}],"total":1}`) {
 		t.Errorf("點數紀錄 %d %s", status, body)
 	}
 	// 欄位名稱是和前端的約定,改了畫面就會壞
@@ -187,6 +188,9 @@ func TestMemberDataNotLogged(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { store.Close() })
+	if _, err := store.SeedIfEmpty(t.Context()); err != nil { // 要有菜單才能點餐結帳
+		t.Fatal(err)
+	}
 	hub := realtime.NewHub()
 	svc := service.New(store, testHasher())
 	createTestUsers(t, svc)
@@ -201,16 +205,23 @@ func TestMemberDataNotLogged(t *testing.T) {
 		{"POST", "/api/members", `{"phone":"0900000001","name":"王小姐"}`}, // 號碼重複的錯誤
 		{"GET", "/api/members/lookup?phone=0900000001", ""},
 		{"GET", "/api/members?q=0900000001", ""},
-		{"POST", "/api/orders/999/checkout", `{"method":"card","memberPhone":"0900000001"}`},
+		{"PUT", "/api/members/1", `{"phone":"0900000001","name":"王小姐"}`},
+		{"GET", "/api/members/1/points", ""},
+		{"POST", "/api/orders", `{"type":"takeout","items":[{"menuItemId":1,"qty":2}]}`},
+		{"POST", "/api/orders/1/checkout", `{"method":"card","memberPhone":"0900000002"}`}, // 還不是會員
+		{"POST", "/api/orders/1/checkout", `{"method":"card","memberPhone":"0900000001"}`}, // 結帳並給點
 	} {
 		as(t, server, boss, request[0], request[1], request[2])
+	}
+	if member, err := svc.FindMember(t.Context(), 0, "0900000001"); err != nil || member.Points != 3 {
+		t.Fatalf("結帳應該要成功並給點,這個測試才有意義: %+v,%v", member, err)
 	}
 	server.Close() // 等所有請求結束,紀錄才寫完整
 
 	if !strings.Contains(log.String(), "/api/members/lookup") {
 		t.Fatalf("沒有記到請求,這個測試就沒有意義: %s", log.String())
 	}
-	for _, secret := range []string{"0900000001", "王小姐"} {
+	for _, secret := range []string{"0900000001", "0900000002", "王小姐"} {
 		if strings.Contains(log.String(), secret) {
 			t.Errorf("紀錄檔出現會員個資 %q: %s", secret, log.String())
 		}

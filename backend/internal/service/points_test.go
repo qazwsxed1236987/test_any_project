@@ -70,7 +70,7 @@ func TestEarnAndRedeem(t *testing.T) {
 
 	// 紀錄:新的在前,看得出單號與操作的人
 	history, err := f.svc.PointHistory(ctx, member.ID)
-	if err != nil || len(history) != 3 {
+	if err != nil || len(history.Entries) != 3 {
 		t.Fatalf("紀錄 %+v,%v,預期 3 筆", history, err)
 	}
 	for i, want := range []struct {
@@ -78,7 +78,7 @@ func TestEarnAndRedeem(t *testing.T) {
 		points int
 		order  string
 	}{{domain.PointEarn, 2, "2026-11-27 002"}, {domain.PointRedeem, -14, "2026-11-27 002"}, {domain.PointEarn, 14, "2026-11-27 001"}} {
-		if got := history[i]; got.Kind != want.kind || got.Points != want.points || got.OrderName != want.order || got.Username != "boss" {
+		if got := history.Entries[i]; got.Kind != want.kind || got.Points != want.points || got.OrderName != want.order || got.Username != "boss" {
 			t.Errorf("第 %d 筆 = %+v,預期 %+v", i, got, want)
 		}
 	}

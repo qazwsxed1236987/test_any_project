@@ -96,6 +96,13 @@ type PointEntry struct {
 	CreatedAt time.Time `json:"createdAt"`
 }
 
+// PointHistory 是一位會員和他最近的點數紀錄。紀錄很多時只列出一部分,Total 是總筆數。
+type PointHistory struct {
+	Member  Member       `json:"member"`
+	Entries []PointEntry `json:"entries"`
+	Total   int          `json:"total"`
+}
+
 // MaxPointAdjustment 是一次手動調整的點數上限,避免多打幾個 0。
 const MaxPointAdjustment = 10_000
 

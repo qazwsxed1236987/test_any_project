@@ -62,10 +62,10 @@ func TestMemberLifecycle(t *testing.T) {
 		t.Errorf("不能扣成負數: %v", err)
 	}
 	history, err := f.svc.PointHistory(ctx, member.ID)
-	if err != nil || len(history) != 2 {
-		t.Fatalf("紀錄 %+v,%v,預期 2 筆(失敗的不算)", history, err)
+	if err != nil || len(history.Entries) != 2 || history.Member != adjusted {
+		t.Fatalf("紀錄 %+v,%v,預期 2 筆(失敗的不算)與最新的點數", history, err)
 	}
-	if latest := history[0]; latest.Points != -10 || latest.Kind != domain.PointAdjust || latest.Reason != "多補了" ||
+	if latest := history.Entries[0]; latest.Points != -10 || latest.Kind != domain.PointAdjust || latest.Reason != "多補了" ||
 		latest.Username != "boss" || latest.DisplayName != "阿明" || latest.OrderID != nil {
 		t.Errorf("最新一筆紀錄錯誤: %+v", latest)
 	}
@@ -120,8 +120,8 @@ func TestMembersAreSeparate(t *testing.T) {
 		if err != nil || got.ID != want.ID || got.Name != want.Name || got.Points != want.Points {
 			t.Errorf("%s:%+v,%v,預期 %+v", when, got, err, want)
 		}
-		if history, err := f.svc.PointHistory(ctx, want.ID); err != nil || len(history) != entries {
-			t.Errorf("%s:%s 有 %d 筆紀錄,%v,預期 %d 筆", when, want.Name, len(history), err, entries)
+		if history, err := f.svc.PointHistory(ctx, want.ID); err != nil || len(history.Entries) != entries || history.Total != entries {
+			t.Errorf("%s:%s 有 %d 筆紀錄(共 %d 筆),%v,預期 %d 筆", when, want.Name, len(history.Entries), history.Total, err, entries)
 		}
 	}
 	wang.Points, chen.Points, lin.Points = 20, 5, 300
@@ -202,8 +202,8 @@ func TestPointHistoryLimit(t *testing.T) {
 		}
 	}
 	history, err := f.svc.PointHistory(t.Context(), member.ID)
-	if err != nil || len(history) != 100 {
-		t.Errorf("列出 %d 筆,%v,預期 100", len(history), err)
+	if err != nil || len(history.Entries) != 100 || history.Total != 103 || history.Member.Points != 103 {
+		t.Errorf("列出 %d 筆、共 %d 筆、%d 點,%v,預期 100 筆、103 筆、103 點", len(history.Entries), history.Total, history.Member.Points, err)
 	}
 	if got, err := f.svc.FindMember(t.Context(), 0, member.Phone); err != nil || got.Points != 103 {
 		t.Errorf("餘額 %d 點,%v,預期 103", got.Points, err)
