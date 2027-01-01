@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 1126" width="480" height="1126" role="img" aria-labelledby="title desc">
   <title id="title">AI 團隊的運作方式(定案)</title>
-  <desc id="desc">定案的流程:使用者只有兩個動作,核准任務單,以及碰到高風險時點頭,最常見的是按合併。雲端對話就是總管,負責交任務單、建造、開 PR、驗收與回報。GitHub 負責自動驗證,沒改到名單內檔案的 PR 會自動合併。</desc>
+  <desc id="desc">定案的流程:使用者只有兩個動作,核准任務單,以及碰到高風險時點頭,最常見的是按合併。總管一個大任務一個,負責交任務單、拆成小工單、開 PR、驗收與回報,小工單做完都回報總管。GitHub 負責自動驗證,沒改到名單內檔案的 PR 會自動合併。</desc>
   <!-- 底色不透明,放在深色或淺色背景都看得清楚 -->
   <style>
     text { font-family: "PingFang TC", "Microsoft JhengHei", "Noto Sans TC", "Noto Sans CJK TC", sans-serif; font-size: 13px; fill: #12272f; }
@@ -29,7 +29,7 @@
 <rect class="lane-ai" x="162" y="8" width="156" height="898" rx="12"/>
 <rect class="lane-gh" x="344" y="8" width="128" height="898" rx="12"/>
 <text class="h mid" x="72" y="35">使用者</text>
-<text class="h mid" x="240" y="35">雲端對話</text>
+<text class="h mid" x="240" y="35">總管和團隊</text>
 <text class="h mid" x="408" y="35">GitHub</text>
 <rect class="box" x="14" y="50" width="116" height="62" rx="8"/>
 <text class="t mid" x="72" y="76">說想要的結果</text>
@@ -38,7 +38,7 @@
 <text class="l mid" x="146" y="73">任務</text>
 <rect class="deep" x="168" y="50" width="144" height="62" rx="8"/>
 <text class="t mid on" x="240" y="76">總管</text>
-<text class="d mid on" x="240" y="96">這個對話負責到底</text>
+<text class="d mid on" x="240" y="96">一個大任務一個</text>
 <path class="line" d="M240 112V147" marker-end="url(#arrow)"/>
 <text class="l" x="248" y="134">大任務</text>
 <rect class="box" x="168" y="150" width="144" height="62" rx="8"/>
@@ -53,8 +53,8 @@
 <rect class="stage" x="166" y="236" width="148" height="300" rx="10"/>
 <text class="t" x="178" y="261">2 建造</text>
 <rect class="box" x="174" y="274" width="132" height="50" rx="8"/>
-<text class="t mid" x="240" y="294">同時動工</text>
-<text class="d mid" x="240" y="314">互不影響的一起做</text>
+<text class="t mid" x="240" y="294">拆成小工單</text>
+<text class="d mid" x="240" y="314">同時做，都回報總管</text>
 <rect class="box" x="174" y="338" width="132" height="50" rx="8"/>
 <text class="t mid" x="240" y="358">自己驗證</text>
 <text class="d mid" x="240" y="378">真的啟動並弄壞它</text>
@@ -116,8 +116,8 @@
 <text class="t" x="28" y="1011">其他高風險也先問</text>
 <text class="d" x="28" y="1031">部署、付費、大量刪除，靠規則</text>
 <rect class="box" x="244" y="990" width="220" height="52" rx="8"/>
-<text class="t" x="256" y="1011">需要時才用電腦</text>
-<text class="d" x="256" y="1031">本機檔案、GPU、沒接 GitHub</text>
+<text class="t" x="256" y="1011">雲端、電腦各做各的</text>
+<text class="d" x="256" y="1031">總管和小工單放在同一邊</text>
 <rect class="gap" x="16" y="1050" width="448" height="60" rx="8"/>
 <text class="t ink" x="28" y="1075">保留：其他專案的自動合併</text>
 <text class="d ink" x="28" y="1095">設定前 GitHub 不驗證也不審查，每個 PR 都由使用者按合併</text>
