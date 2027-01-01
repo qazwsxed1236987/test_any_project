@@ -48,6 +48,11 @@ func TestMembersOverHTTP(t *testing.T) {
 		})
 	}
 
+	// 錯誤訊息不帶出號碼:系統錯誤的訊息會寫進紀錄檔,一律不放個資最保險
+	if _, body := call(t, server, "POST", "/api/members", `{"phone":"0900000001","name":"別人"}`); strings.TrimSpace(body) != `{"error":"手機號碼重複"}` {
+		t.Errorf("號碼重複的訊息 = %s", body)
+	}
+
 	// 店長調整點數,紀錄看得出是誰調的
 	status, body := call(t, server, "POST", "/api/members/1/points", `{"points":5,"reason":"補上次漏集"}`)
 	var member domain.Member
@@ -55,7 +60,7 @@ func TestMembersOverHTTP(t *testing.T) {
 		t.Fatalf("調整點數 %d %s", status, body)
 	}
 	status, body = call(t, server, "GET", "/api/members/1/points", "")
-	if status != 200 || !strings.Contains(body, `"userName":"boss"`) || !strings.Contains(body, "補上次漏集") {
+	if status != 200 || !strings.Contains(body, `"username":"boss"`) || !strings.Contains(body, "補上次漏集") {
 		t.Errorf("點數紀錄 %d %s", status, body)
 	}
 	if status, body = call(t, server, "GET", "/api/members/summary", ""); status != 200 || strings.TrimSpace(body) != `{"members":1,"points":5}` {
@@ -76,6 +81,34 @@ func TestMembersOverHTTP(t *testing.T) {
 	}
 	if got := as(t, server, waiter, "GET", "/api/members/lookup?phone=0900000001", ""); got != 404 {
 		t.Errorf("刪除後 = %d,預期 404", got)
+	}
+}
+
+// 查會員的次數上限是每個帳號分開算:外場亂猜號碼被擋下時,店長仍能使用。
+func TestLookupLimitPerAccount(t *testing.T) {
+	server := newTestServer(t)
+	waiter, boss := loginJar(t, server, "waiter"), loginJar(t, server, "boss")
+	const lookup = "/api/members/lookup?phone=0900000009"
+	for range 60 {
+		if got := as(t, server, waiter, "GET", lookup, ""); got != 404 {
+			t.Fatalf("還沒到上限 = %d,預期 404", got)
+		}
+	}
+	tests := []struct {
+		name               string
+		jar                http.CookieJar
+		method, path, body string
+		want               int
+	}{
+		{"外場再查", waiter, "GET", lookup, "", 429},
+		{"外場改用加入會員試探", waiter, "POST", "/api/members", `{"phone":"0900000009","name":"試探"}`, 429},
+		{"店長不受影響", boss, "GET", lookup, "", 404},
+		{"店長可以加入會員", boss, "POST", "/api/members", `{"phone":"0900000009","name":"王小姐"}`, 201},
+	}
+	for _, tt := range tests {
+		if got := as(t, server, tt.jar, tt.method, tt.path, tt.body); got != tt.want {
+			t.Errorf("%s = %d,預期 %d", tt.name, got, tt.want)
+		}
 	}
 }
 

@@ -66,7 +66,7 @@ func TestMemberLifecycle(t *testing.T) {
 		t.Fatalf("紀錄 %+v,%v,預期 2 筆(失敗的不算)", history, err)
 	}
 	if latest := history[0]; latest.Points != -10 || latest.Kind != domain.PointAdjust || latest.Reason != "多補了" ||
-		latest.UserName != "阿明" || latest.OrderID != nil {
+		latest.Username != "boss" || latest.DisplayName != "阿明" || latest.OrderID != nil {
 		t.Errorf("最新一筆紀錄錯誤: %+v", latest)
 	}
 
@@ -98,6 +98,115 @@ func TestMemberLifecycle(t *testing.T) {
 	}
 	if got, err := f.svc.MemberSummary(ctx); err != nil || got != (domain.MemberSummary{Members: 2}) {
 		t.Errorf("刪除後總計 %+v,%v", got, err)
+	}
+}
+
+// 每位會員的點數、紀錄與資料各自獨立,動到一位不會影響另一位。
+func TestMembersAreSeparate(t *testing.T) {
+	f := newFixture(t)
+	ctx := t.Context()
+	wang, chen, lin := f.join(t, "0900000001", "王小姐"), f.join(t, "0900000002", "陳先生"), f.join(t, "0900000003", "林太太")
+	for _, change := range []struct {
+		id     int64
+		points int
+	}{{wang.ID, 20}, {chen.ID, 7}, {chen.ID, -2}, {lin.ID, 300}} {
+		if _, err := f.svc.AdjustPoints(ctx, 0, change.id, domain.PointAdjustment{Points: change.points, Reason: "測試"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	check := func(when string, want domain.Member, entries int) {
+		t.Helper()
+		got, err := f.svc.FindMember(ctx, 0, want.Phone)
+		if err != nil || got.ID != want.ID || got.Name != want.Name || got.Points != want.Points {
+			t.Errorf("%s:%+v,%v,預期 %+v", when, got, err, want)
+		}
+		if history, err := f.svc.PointHistory(ctx, want.ID); err != nil || len(history) != entries {
+			t.Errorf("%s:%s 有 %d 筆紀錄,%v,預期 %d 筆", when, want.Name, len(history), err, entries)
+		}
+	}
+	wang.Points, chen.Points, lin.Points = 20, 5, 300
+	check("調整點數後", wang, 1)
+	check("調整點數後", chen, 2)
+	check("調整點數後", lin, 1)
+
+	if _, err := f.svc.UpdateMember(ctx, chen.ID, service.MemberInput{Phone: chen.Phone, Name: "陳老闆"}); err != nil {
+		t.Fatal(err)
+	}
+	chen.Name = "陳老闆"
+	check("修改陳先生後", wang, 1)
+	check("修改陳先生後", chen, 2)
+	check("修改陳先生後", lin, 1)
+
+	if err := f.svc.DeleteMember(ctx, chen.ID); err != nil {
+		t.Fatal(err)
+	}
+	check("刪除陳先生後", wang, 1)
+	check("刪除陳先生後", lin, 1)
+
+	// 同一支號碼重新加入:從資料庫讀回來也要是 0 點
+	again := f.join(t, chen.Phone, "陳先生")
+	check("重新加入後", again, 0)
+}
+
+// 會員、點數或集點方案有變動時,要通知其他裝置更新畫面;失敗時不通知。
+func TestMemberChangesNotify(t *testing.T) {
+	f := newFixture(t)
+	ctx := t.Context()
+	member := f.join(t, "0900000001", "王小姐")
+	rule, err := f.svc.LoyaltyRule(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := f.topics.take(); fmt.Sprint(got) != "[members]" {
+		t.Errorf("加入會員後的通知 = %v", got)
+	}
+	steps := []struct {
+		name string
+		do   func() error
+		want string
+	}{
+		{"修改會員", func() error {
+			_, err := f.svc.UpdateMember(ctx, member.ID, service.MemberInput{Phone: member.Phone, Name: "王太太"})
+			return err
+		}, "[members]"},
+		{"調整點數", func() error {
+			_, err := f.svc.AdjustPoints(ctx, 0, member.ID, domain.PointAdjustment{Points: 5, Reason: "測試"})
+			return err
+		}, "[members]"},
+		{"點數不夠扣", func() error {
+			if _, err := f.svc.AdjustPoints(ctx, 0, member.ID, domain.PointAdjustment{Points: -6, Reason: "測試"}); err == nil {
+				return errors.New("應該失敗")
+			}
+			return nil
+		}, "[]"},
+		{"修改集點方案", func() error { _, err := f.svc.SaveLoyaltyRule(ctx, rule); return err }, "[members]"},
+		{"刪除會員", func() error { return f.svc.DeleteMember(ctx, member.ID) }, "[members]"},
+	}
+	for _, step := range steps {
+		if err := step.do(); err != nil {
+			t.Fatalf("%s: %v", step.name, err)
+		}
+		if got := f.topics.take(); fmt.Sprint(got) != step.want {
+			t.Errorf("%s後的通知 = %v,預期 %s", step.name, got, step.want)
+		}
+	}
+}
+
+// 紀錄很多時只列出最近的 100 筆,餘額仍要算全部。
+func TestPointHistoryLimit(t *testing.T) {
+	f := newFixture(t)
+	member := f.join(t, "0900000001", "王小姐")
+	for range 103 {
+		if _, err := f.svc.AdjustPoints(t.Context(), 0, member.ID, domain.PointAdjustment{Points: 1, Reason: "測試"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	history, err := f.svc.PointHistory(t.Context(), member.ID)
+	if err != nil || len(history) != 100 {
+		t.Errorf("列出 %d 筆,%v,預期 100", len(history), err)
+	}
+	if got, err := f.svc.FindMember(t.Context(), 0, member.Phone); err != nil || got.Points != 103 {
+		t.Errorf("餘額 %d 點,%v,預期 103", got.Points, err)
 	}
 }
 
@@ -143,15 +252,17 @@ func TestSearchMembers(t *testing.T) {
 	f := newFixture(t)
 	f.join(t, "0900000001", "王小姐")
 	f.join(t, "0900000002", "Amy")
-	f.join(t, "0911000003", "100%果汁")
+	f.join(t, "0900000013", "100%果汁")
+	f.join(t, "0900000014", "A-1")
 
 	tests := []struct {
 		keyword string
 		want    []string // 新加入的在前
 	}{
-		{"", []string{"100%果汁", "Amy", "王小姐"}},
-		{"0900", []string{"Amy", "王小姐"}},
-		{"0911-000", []string{"100%果汁"}},
+		{"", []string{"A-1", "100%果汁", "Amy", "王小姐"}},
+		{"00001", []string{"A-1", "100%果汁", "王小姐"}},
+		{"0900-000-013", []string{"100%果汁"}},
+		{"-", []string{"A-1"}}, // 整理後的號碼是空字串,不能當成全部符合
 		{" 王 ", []string{"王小姐"}},
 		{"amy", []string{"Amy"}},
 		{"%", []string{"100%果汁"}}, // 不是萬用字元

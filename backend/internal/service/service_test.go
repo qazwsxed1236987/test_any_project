@@ -21,6 +21,28 @@ type fixture struct {
 	items  map[string]domain.MenuItem
 	tables map[string]domain.TableView
 	clock  time.Time
+	topics topicLog
+}
+
+// topicLog 記下 service 發出的通知。有些測試會從多個 goroutine 同時呼叫,所以要上鎖。
+type topicLog struct {
+	mu     sync.Mutex
+	topics []string
+}
+
+func (l *topicLog) Publish(topic string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.topics = append(l.topics, topic)
+}
+
+// take 取出到目前為止的通知,並重新開始記。
+func (l *topicLog) take() []string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	topics := l.topics
+	l.topics = nil
+	return topics
 }
 
 // newFixture 為每個測試建立全新的資料庫,測試之間互不影響。
@@ -45,6 +67,7 @@ func newFixture(t *testing.T) *fixture {
 	f.svc = service.New(store,
 		service.WithLocation(time.UTC),
 		service.WithClock(func() time.Time { return f.clock }),
+		service.WithNotifier(&f.topics),
 		service.WithHasher(auth.Hasher{Iterations: 1000}))
 
 	menu, err := f.svc.Menu(ctx)

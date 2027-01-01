@@ -1,8 +1,11 @@
 package sqlite
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
+	"fmt"
+	"os"
 	"path/filepath"
 	"testing"
 
@@ -67,6 +70,73 @@ func TestUpgradeKeepsOrders(t *testing.T) {
 	}
 	if rule, err := store.GetLoyaltyRule(ctx); err != nil || rule.Validate() != nil {
 		t.Errorf("升級後要有可用的集點方案: %+v,%v", rule, err)
+	}
+	// 舊訂單沒有會員,也沒有用過點數
+	var n int
+	err = store.conn.QueryRowContext(ctx, `
+		SELECT COUNT(*) FROM orders WHERE member_id IS NULL AND points_balance IS NULL
+			AND points_used = 0 AND points_discount = 0 AND points_earned = 0`).Scan(&n)
+	if err != nil || n != 1 {
+		t.Errorf("舊訂單的點數欄位應該是空的: %d,%v", n, err)
+	}
+	// 集點方案全店只有一份
+	_, err = store.conn.ExecContext(ctx, `
+		INSERT INTO loyalty_rules (id, earning, redeeming, spend_per_point, redeem_points, redeem_amount) VALUES (2, 1, 1, 1, 1, 1)`)
+	if err == nil {
+		t.Error("不應該能新增第二份集點方案")
+	}
+}
+
+// 刪除會員後,個資不能還留在資料庫檔案裡。SQLite 預設只把刪掉的空間標記成可以重複使用,內容還在。
+func TestDeletedMemberLeavesNoTrace(t *testing.T) {
+	ctx := t.Context()
+	path := filepath.Join(t.TempDir(), "test.db")
+	store, err := Open(ctx, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+
+	var target domain.Member
+	for n := range 9 {
+		member := domain.Member{Phone: fmt.Sprintf("09000000%02d", n), Name: fmt.Sprintf("客人%d號", n)}
+		if err := store.CreateMember(ctx, &member); err != nil {
+			t.Fatal(err)
+		}
+		if n == 4 { // 前後都有別的會員,比較接近實際的情況
+			target = member
+		}
+	}
+	entry := domain.PointEntry{MemberID: target.ID, Kind: domain.PointAdjust, Points: 1, Reason: "調整的原因"}
+	if err := store.AddPointEntry(ctx, entry); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.DeleteMember(ctx, target.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Close(); err != nil { // 關閉時才會把 -wal 檔寫回主檔
+		t.Fatal(err)
+	}
+
+	files, err := filepath.Glob(path + "*")
+	if err != nil || len(files) == 0 {
+		t.Fatalf("找不到資料庫檔案: %v", err)
+	}
+	var data []byte
+	for _, file := range files {
+		content, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		data = append(data, content...)
+	}
+	if !bytes.Contains(data, []byte("客人5號")) {
+		t.Fatal("連沒刪除的會員都找不到,這個測試就沒有意義")
+	}
+	for _, text := range []string{target.Phone, target.Name, entry.Reason} {
+		if bytes.Contains(data, []byte(text)) {
+			t.Errorf("刪除後檔案裡還有 %q", text)
+		}
 	}
 }
 

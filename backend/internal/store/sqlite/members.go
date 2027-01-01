@@ -24,9 +24,12 @@ func scanMember(s scanner) (domain.Member, error) {
 	return m, err
 }
 
+// memberMatches 的參數依序是:整理後的號碼、整理後的號碼、原本輸入的文字。
+//
 // 用 instr 而不是 LIKE:LIKE 會把輸入的 % 和 _ 當成萬用字元。
-// 找空字串時 instr 回 1,所以會符合全部會員。
-const memberMatches = ` WHERE instr(m.phone, ?) > 0 OR instr(lower(m.name), lower(?)) > 0`
+// 找空字串時 instr 回 1,所以沒有輸入文字時會符合全部會員。
+// 但只輸入「-」時,整理後的號碼也會是空字串,這時不能拿來比對。
+const memberMatches = ` WHERE (? <> '' AND instr(m.phone, ?) > 0) OR instr(lower(m.name), lower(?)) > 0`
 
 // SearchMembers 用手機號碼或稱呼的一部分找會員。
 func (q *queries) SearchMembers(ctx context.Context, keyword string, limit int) (domain.MemberList, error) {
@@ -36,11 +39,11 @@ func (q *queries) SearchMembers(ctx context.Context, keyword string, limit int) 
 		err   error
 	)
 	list.Members, err = collect(ctx, q.db, scanMember,
-		memberSelect+memberMatches+` ORDER BY m.id DESC LIMIT ?`, phone, keyword, limit)
+		memberSelect+memberMatches+` ORDER BY m.id DESC LIMIT ?`, phone, phone, keyword, limit)
 	if err != nil {
 		return list, translate(err, "會員")
 	}
-	err = q.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM members m`+memberMatches, phone, keyword).Scan(&list.Total)
+	err = q.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM members m`+memberMatches, phone, phone, keyword).Scan(&list.Total)
 	return list, translate(err, "會員人數")
 }
 
@@ -115,11 +118,12 @@ func (q *queries) ListPointEntries(ctx context.Context, memberID int64, limit in
 			e         domain.PointEntry
 			createdAt int64
 		)
-		err := s.Scan(&e.ID, &e.MemberID, &e.OrderID, &e.UserName, &e.Kind, &e.Points, &e.Reason, &createdAt)
+		err := s.Scan(&e.ID, &e.MemberID, &e.OrderID, &e.Username, &e.DisplayName, &e.Kind, &e.Points, &e.Reason, &createdAt)
 		e.CreatedAt = time.Unix(createdAt, 0)
 		return e, err
 	}, `
-		SELECT e.id, e.member_id, e.order_id, COALESCE(u.display_name, ''), e.kind, e.points, e.reason, e.created_at
+		SELECT e.id, e.member_id, e.order_id, COALESCE(u.username, ''), COALESCE(u.display_name, ''),
+			e.kind, e.points, e.reason, e.created_at
 		FROM point_entries e
 		LEFT JOIN users u ON u.id = e.user_id
 		WHERE e.member_id = ?

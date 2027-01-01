@@ -78,14 +78,19 @@ const (
 
 // PointEntry 是一筆點數增減紀錄。
 type PointEntry struct {
-	ID        int64     `json:"id"`
-	MemberID  int64     `json:"memberId"`
-	OrderID   *int64    `json:"orderId"` // 手動調整沒有訂單,所以用指標表示「可以沒有值」
-	UserID    int64     `json:"-"`       // 操作的帳號;0 代表不是由登入的帳號操作
-	UserName  string    `json:"userName"`
-	Kind      PointKind `json:"kind"`
-	Points    int       `json:"points"` // 增加是正數,減少是負數
-	Reason    string    `json:"reason"`
+	ID       int64     `json:"id"`
+	MemberID int64     `json:"memberId"`
+	OrderID  *int64    `json:"orderId"` // 手動調整沒有訂單,所以用指標表示「可以沒有值」
+	Kind     PointKind `json:"kind"`
+	Points   int       `json:"points"` // 增加是正數,減少是負數
+	Reason   string    `json:"reason"`
+
+	// 操作的帳號。0 代表不是由登入的帳號操作。
+	// 顯示名稱可以重複,所以讀出來時連帳號一起附上,才分得出是誰。
+	UserID      int64  `json:"-"`
+	Username    string `json:"username"`
+	DisplayName string `json:"displayName"`
+
 	CreatedAt time.Time `json:"createdAt"`
 }
 
