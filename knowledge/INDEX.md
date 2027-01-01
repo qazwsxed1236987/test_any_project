@@ -11,6 +11,8 @@
 | 外掛同步到雲端與本機 | https://code.claude.com/docs/en/plugins/loading.md | 2026-12-28 | 官方文件更新 | [cloud-facts.md](cloud-facts.md) |
 | 個人帳號加入外掛 | https://claude.com/docs/plugins/overview.md | 2026-12-28 | 官方文件更新 | [cloud-facts.md](cloud-facts.md) |
 | Hook 決定與失敗行為 | https://code.claude.com/docs/en/hooks.md | 2026-12-28 | 官方文件更新 | [cloud-facts.md](cloud-facts.md) |
+| 外掛在對話與子代理開始時帶入文字 | https://code.claude.com/docs/en/hooks.md 、 https://code.claude.com/docs/en/sub-agents.md 與本專案實測 | 2027-01-01 | 官方文件更新 | [cloud-facts.md](cloud-facts.md) |
+| 雲端對話的預設環境 | https://code.claude.com/docs/en/cloud-environments.md 與本專案實測 | 2027-01-01 | 官方文件更新 | [cloud-facts.md](cloud-facts.md) |
 | GitHub 分支保護方案限制 | https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches | 2026-12-28 | GitHub 方案調整 | [cloud-facts.md](cloud-facts.md) |
 | 12 招原文 | https://www.rootdata.com/news/878555 (轉載) | 2026-12-28 | 作者更新原帖 | 結論已併入 [plan.md](../flow/docs/plan.md) |
 | Review Bridge | https://github.com/fortes1219/review-bridge | 2026-12-28 | 0.3.2 發布 | 結論已併入 [plan.md](../flow/docs/plan.md) |
