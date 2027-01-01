@@ -63,6 +63,11 @@ func TestMembersOverHTTP(t *testing.T) {
 	if status != 200 || !strings.Contains(body, `"username":"boss"`) || !strings.Contains(body, "補上次漏集") {
 		t.Errorf("點數紀錄 %d %s", status, body)
 	}
+	// 欄位名稱是和前端的約定,改了畫面就會壞
+	status, body = call(t, server, "GET", "/api/members?q=0900", "")
+	if status != 200 || !strings.HasPrefix(body, `{"members":[{"id":1,"phone":"0900000001","name":"王小姐","points":5,`) || !strings.HasSuffix(strings.TrimSpace(body), `}],"total":1}`) {
+		t.Errorf("會員名單 %d %s", status, body)
+	}
 	if status, body = call(t, server, "GET", "/api/members/summary", ""); status != 200 || strings.TrimSpace(body) != `{"members":1,"points":5}` {
 		t.Errorf("總計 %d %s", status, body)
 	}
