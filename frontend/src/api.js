@@ -70,7 +70,9 @@ export const api = {
   saveLoyalty: (rule) => request('PUT', '/loyalty', rule),
   findMember: (phone) => request('GET', `/members/lookup?${new URLSearchParams({ phone })}`),
   joinMember: (member) => request('POST', '/members', member),
-  memberSummary: () => request('GET', '/members/summary'),
+  // 帶入集點方案時,會用它估算會員手上的點數最多可以折抵幾元
+  memberSummary: ({ spendPerPoint, redeemPoints, redeemAmount } = {}) =>
+    request('GET', '/members/summary' + (spendPerPoint ? `?${new URLSearchParams({ spendPerPoint, redeemPoints, redeemAmount })}` : '')),
 
   salesReport: (from, to) => request('GET', `/reports/sales?${new URLSearchParams({ from, to })}`),
   salesCsvUrl: (from, to) => `/api/reports/sales.csv?${new URLSearchParams({ from, to })}`,

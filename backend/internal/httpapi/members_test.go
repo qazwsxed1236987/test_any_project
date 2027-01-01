@@ -68,8 +68,21 @@ func TestMembersOverHTTP(t *testing.T) {
 	if status != 200 || !strings.HasPrefix(body, `{"members":[{"id":1,"phone":"0900000001","name":"王小姐","points":5,`) || !strings.HasSuffix(strings.TrimSpace(body), `}],"total":1}`) {
 		t.Errorf("會員名單 %d %s", status, body)
 	}
-	if status, body = call(t, server, "GET", "/api/members/summary", ""); status != 200 || strings.TrimSpace(body) != `{"members":1,"points":5}` {
+	if status, body = call(t, server, "GET", "/api/members/summary", ""); status != 200 || strings.TrimSpace(body) != `{"members":1,"points":5,"worth":5}` {
 		t.Errorf("總計 %d %s", status, body)
+	}
+
+	// 改方案前估算:只有 5 點,每 10 點才能折抵時就折不了
+	for query, want := range map[string]int{
+		"spendPerPoint=50&redeemPoints=10&redeemAmount=25": 200,
+		"spendPerPoint=50&redeemPoints=abc&redeemAmount=1": 400,
+		"spendPerPoint=50&redeemPoints=0&redeemAmount=1":   400,
+		"redeemPoints=10": 400,
+	} {
+		status, body := call(t, server, "GET", "/api/members/summary?"+query, "")
+		if status != want || (want == 200 && !strings.Contains(body, `"worth":0`)) {
+			t.Errorf("估算 %s:%d %s,預期 %d", query, status, body, want)
+		}
 	}
 
 	// 店長修改集點方案,外場查得到新的設定
@@ -147,8 +160,18 @@ func TestCheckoutWithMemberOverHTTP(t *testing.T) {
 
 	server.Client().Jar = cook
 	status, body := call(t, server, "PUT", "/api/orders/1/items/1/status", `{"status":"cooking"}`)
-	if status != 200 || !strings.Contains(body, `"pointsUsed":0`) || !strings.Contains(body, `"pointsBalance":null`) {
-		t.Errorf("廚房不該看到會員的點數 %d: %s", status, body)
+	if status != 200 {
+		t.Fatalf("廚房更新進度 %d %s", status, body)
+	}
+	for _, want := range []string{`"subtotal":70,"discount":10,"total":60`, `"pointsUsed":0,"pointsDiscount":0,"pointsEarned":0,"pointsBalance":null`} {
+		if !strings.Contains(body, want) {
+			t.Errorf("廚房不該看得出會員用了點數,回應沒有 %s: %s", want, body)
+		}
+	}
+	// 只是不給廚房看,訂單本身沒有被改掉
+	server.Client().Jar = waiter
+	if _, body := call(t, server, "GET", "/api/orders/1", ""); !strings.Contains(body, `"discount":0,"total":60`) || !strings.Contains(body, `"pointsDiscount":10`) {
+		t.Errorf("廚房更新進度後,訂單的點數變了: %s", body)
 	}
 }
 

@@ -20,11 +20,12 @@ const { error, refresh } = useLive(['members'], async () => {
   summary.value = totals
 })
 
-async function save() {
+function save() {
   const next = { ...form.value }
-  const lines = describeChanges(saved.value, next, summary.value.points)
-  if (!(await askConfirm(`${lines.join('\n')}\n\n從下一筆結帳開始生效,已經給的點數不變。`, '儲存'))) return
   run(async () => {
+    const [now, then] = await Promise.all([api.memberSummary(), api.memberSummary(next)])
+    const lines = describeChanges(saved.value, next, { points: now.points, before: now.worth, after: then.worth })
+    if (!(await askConfirm(`${lines.join('\n')}\n\n從下一筆結帳開始生效,已經給的點數不變。`, '儲存'))) return
     saved.value = await api.saveLoyalty(next)
     notify('集點方案已儲存')
     await refresh()

@@ -3,7 +3,7 @@ import { computed, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { api } from '../api.js'
 import { useLive } from '../live.js'
-import { useBusy } from '../ui.js'
+import { notify, useBusy } from '../ui.js'
 import { money, orderType, paymentMethod } from '../format.js'
 import { pointsFor, redeem } from '../loyalty.js'
 import MemberLookup from '../components/MemberLookup.vue'
@@ -14,7 +14,8 @@ const method = ref('cash')
 const discount = ref(0)
 const received = ref('')
 const rule = ref(null) // 集點方案
-const member = ref(null)
+const foundMember = ref(null)
+const phone = ref('') // 號碼欄的內容
 const wantedPoints = ref(0)
 const { busy, run } = useBusy()
 
@@ -26,6 +27,9 @@ const items = computed(() => order.value?.items.filter((i) => i.status !== 'canc
 const subtotal = computed(() => order.value?.subtotal ?? 0)
 // 折扣限制在 0 到小計之間的整數
 const safeDiscount = computed(() => Math.min(subtotal.value, Math.max(0, Math.trunc(Number(discount.value) || 0))))
+// 集點與折抵都關閉時畫面不顯示會員,結帳也不能帶著會員
+const usesMember = computed(() => !!(rule.value?.earning || rule.value?.redeeming))
+const member = computed(() => (usesMember.value ? foundMember.value : null))
 // 先扣折扣,再折點數;最後用實付金額計算可以得到幾點
 const beforePoints = computed(() => subtotal.value - safeDiscount.value)
 const redeemUpTo = (points) => redeem(rule.value, member.value?.points ?? 0, beforePoints.value, points)
@@ -39,21 +43,32 @@ const canPay = computed(
 const quickAmounts = computed(() => [...new Set([due.value, ...[100, 500, 1000].filter((n) => n > due.value)])])
 
 function clearMember() {
-  member.value = null
+  foundMember.value = null
+  phone.value = ''
   wantedPoints.value = 0
 }
 
-// 收款失敗可能是點數剛在別台裝置用掉,或會員剛被刪除
-async function reloadMember() {
-  if (!member.value) return
+// 收款失敗時重新查一次會員:點數可能剛在別台裝置用掉,或會員剛被刪除。
+// 應收金額跟著變的話,要告訴店員改成多少。回傳要顯示的錯誤。
+async function recheckMember(error) {
+  const before = member.value
+  if (!before) return error
+  const next = () => `應收改為 ${money(due.value)},請確認後再收款`
   try {
-    member.value = await api.findMember(member.value.phone)
+    foundMember.value = await api.findMember(before.phone)
   } catch (e) {
-    if (e.status === 404) clearMember()
+    if (e.status !== 404) return error
+    clearMember()
+    return new Error(`${before.name}的會員資料剛被刪除。${next()}`)
   }
+  return foundMember.value.points === before.points ? error : new Error(`${error.message}。${next()}`)
 }
 
 function pay() {
+  // 收款後就不能補登會員,所以打了號碼卻忘記查詢時先停下來
+  if (usesMember.value && !member.value && phone.value.trim()) {
+    return notify('手機號碼還沒查詢。請先按「查詢」,或清掉號碼再收款', 'error')
+  }
   run(async () => {
     try {
       order.value = await api.checkout(orderId, {
@@ -67,8 +82,7 @@ function pay() {
       })
     } catch (e) {
       await refresh()
-      await reloadMember()
-      throw e
+      throw await recheckMember(e)
     }
   })
 }
@@ -106,8 +120,8 @@ function pay() {
         <div class="muted">應收金額</div>
         <div class="amount-due">{{ money(due) }}</div>
 
-        <template v-if="rule?.earning || rule?.redeeming">
-          <MemberLookup v-if="!member" v-model="member" />
+        <template v-if="usesMember">
+          <MemberLookup v-if="!member" v-model="foundMember" v-model:phone="phone" />
           <div v-else class="field">
             <div class="line-top">
               <strong class="grow">{{ member.name }}・{{ member.points }} 點</strong>

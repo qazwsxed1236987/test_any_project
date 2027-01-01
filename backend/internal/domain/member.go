@@ -65,6 +65,7 @@ type MemberList struct {
 type MemberSummary struct {
 	Members int `json:"members"`
 	Points  int `json:"points"` // 所有會員手上還沒用掉的點數
+	Worth   int `json:"worth"`  // 這些點數最多可以折抵幾元
 }
 
 // PointKind 是點數增減的原因。

@@ -47,12 +47,23 @@ func (q *queries) SearchMembers(ctx context.Context, keyword string, limit int) 
 	return list, translate(err, "會員人數")
 }
 
-// MemberSummary 回傳會員人數與還沒用掉的總點數。
-func (q *queries) MemberSummary(ctx context.Context) (domain.MemberSummary, error) {
-	var s domain.MemberSummary
+// MemberSummary 回傳會員人數、還沒用掉的總點數,以及照 rule 可以折抵幾元。
+//
+// 先算出每位會員的餘額,再各自換算可以折幾次。不能把點數全部加起來再換算:
+// 每 10 點才能折抵時,兩位會員各有 5 點並不能合起來用。
+func (q *queries) MemberSummary(ctx context.Context, rule domain.LoyaltyRule) (domain.MemberSummary, error) {
+	var (
+		s     domain.MemberSummary
+		times int // 全部會員合計可以折抵幾次(SQLite 的整數相除會捨去小數)
+	)
 	err := q.db.QueryRowContext(ctx, `
-		SELECT (SELECT COUNT(*) FROM members), (SELECT COALESCE(SUM(points), 0) FROM point_entries)`).
-		Scan(&s.Members, &s.Points)
+		SELECT COUNT(*), COALESCE(SUM(balance), 0), COALESCE(SUM(balance / ?), 0)
+		FROM (
+			SELECT COALESCE(SUM(e.points), 0) AS balance
+			FROM members m LEFT JOIN point_entries e ON e.member_id = m.id
+			GROUP BY m.id
+		)`, rule.RedeemPoints).Scan(&s.Members, &s.Points, &times)
+	s.Worth = times * rule.RedeemAmount
 	return s, translate(err, "會員總計")
 }
 

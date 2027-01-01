@@ -46,15 +46,18 @@ test('回饋比例', () => {
 test('儲存前列出改了什麼,以及對現有點數的影響', () => {
   assert.equal(sameRule(rule, { ...rule }), true)
   assert.equal(sameRule(rule, { ...rule, earning: false }), false)
-  assert.deepEqual(describeChanges(rule, { ...rule }, 1250), [])
-  assert.deepEqual(describeChanges(rule, { ...rule, spendPerPoint: 50 }, 1250), ['每滿 20 元得 1 點 → 每滿 50 元得 1 點'])
-  assert.deepEqual(describeChanges(rule, card, 1250), [
+  const impact = { points: 1250, before: 1250, after: 2900 }
+  assert.deepEqual(describeChanges(rule, { ...rule }, impact), [])
+  // 只改集點比例,不影響手上點數的價值
+  assert.deepEqual(describeChanges(rule, { ...rule, spendPerPoint: 50 }, impact), ['每滿 20 元得 1 點 → 每滿 50 元得 1 點'])
+  assert.deepEqual(describeChanges(rule, card, impact), [
     '每滿 20 元得 1 點 → 每滿 50 元得 1 點',
     '1 點折 1 元 → 10 點折 25 元',
-    '會員手上共有 1250 點,最多可折抵的金額會從 $1,250 變成 $3,125',
+    '會員手上共有 1250 點,最多可折抵的金額會從 $1,250 變成 $2,900',
   ])
-  assert.deepEqual(describeChanges(rule, { ...rule, redeemAmount: 2 }, 0), ['1 點折 1 元 → 1 點折 2 元'])
-  assert.deepEqual(describeChanges(rule, { ...rule, earning: false, redeeming: false }, 5), [
+  const nobody = { points: 0, before: 0, after: 0 }
+  assert.deepEqual(describeChanges(rule, { ...rule, redeemAmount: 2 }, nobody), ['1 點折 1 元 → 1 點折 2 元'])
+  assert.deepEqual(describeChanges(rule, { ...rule, earning: false, redeeming: false }, impact), [
     '關閉集點:結帳不再給點',
     '關閉折抵:點數會保留,但暫時不能用',
   ])

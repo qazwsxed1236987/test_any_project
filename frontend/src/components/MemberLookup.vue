@@ -1,11 +1,12 @@
 <script setup>
 // 結帳時用手機號碼查會員,還不是會員就當場加入。v-model 是查到的會員,沒有就是 null。
+// v-model:phone 是號碼欄的內容,結帳畫面用它提醒「打了號碼卻忘記查詢」。
 import { ref } from 'vue'
 import { api } from '../api.js'
 import { notify, useBusy } from '../ui.js'
 
 const member = defineModel({ type: Object })
-const phone = ref('')
+const phone = defineModel('phone', { type: String, required: true })
 const name = ref('')
 const joining = ref(false) // 查不到這支號碼,顯示加入會員的表單
 const { busy, run } = useBusy()
@@ -23,10 +24,22 @@ function find() {
 
 function join() {
   run(async () => {
-    const joined = await api.joinMember({ phone: phone.value, name: name.value })
-    notify(`${joined.name} 已加入會員`)
-    member.value = joined
+    try {
+      const joined = await api.joinMember({ phone: phone.value, name: name.value })
+      notify(`${joined.name} 已加入會員`)
+      member.value = joined
+    } catch (e) {
+      if (e.status !== 409) throw e
+      // 剛才其實已經加入(例如網路斷了一下),或別台裝置先加入了
+      member.value = await api.findMember(phone.value)
+      notify('這支號碼已經是會員,請核對稱呼')
+    }
   })
+}
+
+function skip() {
+  phone.value = name.value = ''
+  joining.value = false
 }
 </script>
 
@@ -35,7 +48,7 @@ function join() {
   <form class="field" @submit.prevent="find">
     <label for="member-phone">會員手機號碼(選填)</label>
     <div class="input-row">
-      <input id="member-phone" v-model="phone" type="tel" inputmode="numeric" autocomplete="off" placeholder="09 開頭的 10 個數字" @input="joining = false" />
+      <input id="member-phone" v-model="phone" type="tel" inputmode="numeric" autocomplete="off" placeholder="09 開頭的 10 個數字" :readonly="busy" @input="joining = false" />
       <button :disabled="busy || !phone">查詢</button>
     </div>
   </form>
@@ -48,6 +61,9 @@ function join() {
       您可以隨時請店長查詢、更正或刪除。不提供也沒關係,只是不能集點。
     </p>
     <label class="field">稱呼<input v-model="name" maxlength="20" autocomplete="off" placeholder="例如:王小姐" required /></label>
-    <button class="primary" :disabled="busy">已告知客人,加入會員</button>
+    <div class="row">
+      <button class="primary" :disabled="busy">已告知客人,加入會員</button>
+      <button type="button" :disabled="busy" @click="skip">不加入</button>
+    </div>
   </form>
 </template>

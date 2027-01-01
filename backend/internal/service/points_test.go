@@ -106,6 +106,37 @@ func TestEarnAndRedeem(t *testing.T) {
 	}
 }
 
+// 集點卡形式:點數和折抵金額是不同的數字,存進資料庫、讀出來、算報表都不能對調。
+func TestCardRuleKeepsPointsAndMoneyApart(t *testing.T) {
+	f := newFixture(t)
+	ctx := t.Context()
+	member := f.join(t, "0900000001", "王小姐")
+	if _, err := f.svc.AdjustPoints(ctx, 0, member.ID, domain.PointAdjustment{Points: 25, Reason: "開店禮"}); err != nil {
+		t.Fatal(err)
+	}
+	rule := domain.LoyaltyRule{Earning: true, Redeeming: true, SpendPerPoint: 50, RedeemPoints: 10, RedeemAmount: 25}
+	if _, err := f.svc.SaveLoyaltyRule(ctx, rule); err != nil {
+		t.Fatal(err)
+	}
+	// 105 元,用 20 點折 50 元,實付 55 元,得 1 點,剩 6 點
+	paid, err := f.svc.Checkout(ctx, 0, f.takeout(t, 3).ID, card(member.Phone, 20))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := f.svc.Order(ctx, paid.ID)
+	if err != nil || got.Total != 55 || got.PointsUsed != 20 || got.PointsDiscount != 50 || got.PointsEarned != 1 || *got.PointsBalance != 6 {
+		t.Errorf("讀回的訂單 %+v,%v", got, err)
+	}
+	report, err := f.svc.SalesReport(ctx, "", "")
+	want := domain.SalesSummary{Orders: 1, Subtotal: 105, PointsDiscount: 50, PointsUsed: 20, PointsEarned: 1, Revenue: 55, AverageTicket: 55}
+	if err != nil || report.Summary != want {
+		t.Errorf("報表 %+v,%v,預期 %+v", report.Summary, err, want)
+	}
+	if left := f.points(t, member.Phone); left != 6 {
+		t.Errorf("餘額 %d 點,預期 6", left)
+	}
+}
+
 // 用到會員的結帳要通知會員相關的畫面;沒有會員的結帳不用。
 func TestCheckoutNotifies(t *testing.T) {
 	f := newFixture(t)

@@ -79,7 +79,7 @@ func TestMemberLifecycle(t *testing.T) {
 	if _, err := f.svc.UpdateMember(ctx, other.ID, service.MemberInput{Phone: "0900000003", Name: "陳先生"}); !errors.Is(err, domain.ErrConflict) {
 		t.Errorf("不能改成別人的號碼: %v", err)
 	}
-	if got, err := f.svc.MemberSummary(ctx); err != nil || got != (domain.MemberSummary{Members: 2, Points: 20}) {
+	if got, err := f.svc.MemberSummary(ctx, nil); err != nil || got != (domain.MemberSummary{Members: 2, Points: 20, Worth: 20}) {
 		t.Errorf("總計 %+v,%v", got, err)
 	}
 
@@ -96,7 +96,7 @@ func TestMemberLifecycle(t *testing.T) {
 	if again := f.join(t, "0900000003", "王小姐"); again.Points != 0 || again.ID == member.ID {
 		t.Errorf("重新加入應該是新的會員: %+v", again)
 	}
-	if got, err := f.svc.MemberSummary(ctx); err != nil || got != (domain.MemberSummary{Members: 2}) {
+	if got, err := f.svc.MemberSummary(ctx, nil); err != nil || got != (domain.MemberSummary{Members: 2}) {
 		t.Errorf("刪除後總計 %+v,%v", got, err)
 	}
 }
@@ -300,6 +300,43 @@ func TestMemberListLimit(t *testing.T) {
 	list, err := f.svc.Members(t.Context(), "")
 	if err != nil || len(list.Members) != 50 || list.Total != 55 || list.Members[0].Name != "會員54" {
 		t.Errorf("列出 %d 位、共 %d 位,%v,預期列出最新的 50 位、共 55 位", len(list.Members), list.Total, err)
+	}
+}
+
+// 店長改方案前估算影響:點數不能合併使用,所以每位會員要分開算。
+func TestMemberSummaryWorth(t *testing.T) {
+	f := newFixture(t)
+	for n, points := range []int{5, 5, 5, 25, 0} {
+		member := f.join(t, fmt.Sprintf("09000000%02d", n), fmt.Sprint("會員", n))
+		if points == 0 {
+			continue // 沒有任何紀錄的會員也要算進人數
+		}
+		if _, err := f.svc.AdjustPoints(t.Context(), 0, member.ID, domain.PointAdjustment{Points: points, Reason: "測試"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	rule := func(redeemPoints, redeemAmount int) *domain.LoyaltyRule {
+		return &domain.LoyaltyRule{SpendPerPoint: 50, RedeemPoints: redeemPoints, RedeemAmount: redeemAmount}
+	}
+	tests := []struct {
+		name  string
+		rule  *domain.LoyaltyRule
+		worth int
+	}{
+		{"目前的方案:1 點折 1 元", nil, 40},
+		{"10 點折 25 元:只有 25 點的那位能折 2 次", rule(10, 25), 50},
+		{"30 點折 30 元:沒有人能折", rule(30, 30), 0},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := f.svc.MemberSummary(t.Context(), tt.rule)
+			if want := (domain.MemberSummary{Members: 5, Points: 40, Worth: tt.worth}); err != nil || got != want {
+				t.Errorf("總計 %+v,%v,預期 %+v", got, err, want)
+			}
+		})
+	}
+	if _, err := f.svc.MemberSummary(t.Context(), rule(0, 1)); !errors.Is(err, domain.ErrInvalid) {
+		t.Errorf("不合理的方案要拒絕: %v", err)
 	}
 }
 

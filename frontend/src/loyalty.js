@@ -30,8 +30,9 @@ export function describeCashback(rule) {
 
 export const sameRule = (a, b) => ['earning', 'redeeming', ...ruleNumbers].every((key) => a[key] === b[key])
 
-// 儲存前列出改了什麼。totalPoints 是所有會員手上的點數,改折抵規則時會影響它們的價值。
-export function describeChanges(before, after, totalPoints) {
+// 儲存前列出改了什麼。impact 是會員手上的點數,以及改之前、改之後最多可以折抵的金額;
+// 點數不能合併使用,要每位會員分開算,所以金額由後端計算。
+export function describeChanges(before, after, impact) {
   const lines = []
   if (before.earning !== after.earning) lines.push(after.earning ? '開放集點' : '關閉集點:結帳不再給點')
   if (before.redeeming !== after.redeeming) {
@@ -42,9 +43,8 @@ export function describeChanges(before, after, totalPoints) {
   }
   if (before.redeemPoints !== after.redeemPoints || before.redeemAmount !== after.redeemAmount) {
     lines.push(`${before.redeemPoints} 點折 ${before.redeemAmount} 元 → ${after.redeemPoints} 點折 ${after.redeemAmount} 元`)
-    if (totalPoints > 0) {
-      const worth = (rule) => money(Math.floor(totalPoints / rule.redeemPoints) * rule.redeemAmount)
-      lines.push(`會員手上共有 ${totalPoints} 點,最多可折抵的金額會從 ${worth(before)} 變成 ${worth(after)}`)
+    if (impact.points > 0) {
+      lines.push(`會員手上共有 ${impact.points} 點,最多可折抵的金額會從 ${money(impact.before)} 變成 ${money(impact.after)}`)
     }
   }
   return lines
