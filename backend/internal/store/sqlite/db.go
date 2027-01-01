@@ -56,12 +56,14 @@ func Open(ctx context.Context, path string) (*Store, error) {
 	//   busy_timeout:遇到鎖定時最多等 5 秒,而不是立刻失敗
 	//   journal_mode=WAL:讀取不會被寫入擋住
 	//   foreign_keys:SQLite 預設不檢查外鍵,要手動開啟
+	//   secure_delete:刪除時把內容抹成 0。預設只標記成可以重複使用,刪掉的會員號碼還會留在檔案裡
 	// _txlock=immediate:交易一開始就取得寫入鎖,
 	// 避免兩個交易都「先讀後寫」時互相衝突。
 	params := url.Values{}
 	params.Add("_pragma", "busy_timeout(5000)")
 	params.Add("_pragma", "journal_mode(WAL)")
 	params.Add("_pragma", "foreign_keys(1)")
+	params.Add("_pragma", "secure_delete(1)")
 	params.Set("_txlock", "immediate")
 	dsn := "file:" + filepath.ToSlash(path) + "?" + params.Encode()
 

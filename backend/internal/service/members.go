@@ -1,0 +1,191 @@
+package service
+
+import (
+	"context"
+	"strconv"
+	"strings"
+	"time"
+
+	"snackpos/internal/domain"
+)
+
+const (
+	memberListLimit = 50  // 名單一次最多列幾位,再多就用搜尋縮小範圍
+	pointEntryLimit = 100 // 一位會員最多列出最近幾筆點數紀錄
+
+	// 同一個帳號查會員的次數上限。尖峰時段用不完,但足以擋下「一個號碼一個號碼試」把名單湊出來。
+	memberLookups      = 60
+	memberLookupWindow = time.Minute
+)
+
+// MemberRepository 是會員、點數紀錄與集點方案的資料存取能力。
+type MemberRepository interface {
+	// SearchMembers 用手機號碼或稱呼的一部分找會員,新加入的在前,最多列出 limit 位;空字串代表不限條件。
+	SearchMembers(ctx context.Context, keyword string, limit int) (domain.MemberList, error)
+	MemberSummary(ctx context.Context) (domain.MemberSummary, error)
+	GetMember(ctx context.Context, id int64) (domain.Member, error)
+	GetMemberByPhone(ctx context.Context, phone string) (domain.Member, error)
+	CreateMember(ctx context.Context, member *domain.Member) error
+	UpdateMember(ctx context.Context, member domain.Member) error
+	DeleteMember(ctx context.Context, id int64) error
+
+	AddPointEntry(ctx context.Context, entry domain.PointEntry) error
+	// ListPointEntries 回傳某位會員最近的點數紀錄,新的在前。
+	ListPointEntries(ctx context.Context, memberID int64, limit int) ([]domain.PointEntry, error)
+
+	GetLoyaltyRule(ctx context.Context) (domain.LoyaltyRule, error)
+	UpdateLoyaltyRule(ctx context.Context, rule domain.LoyaltyRule) error
+}
+
+// MemberInput 是加入或修改會員的資料。
+//
+// 裡面沒有點數:點數只能經由消費、折抵或店長調整改變,每次都會留下紀錄。
+type MemberInput struct {
+	Phone string `json:"phone"`
+	Name  string `json:"name"`
+}
+
+// limitLookups 限制查詢次數。actorID 是操作的帳號。
+func (s *Service) limitLookups(actorID int64) error {
+	if !s.lookupLimit.Take(strconv.FormatInt(actorID, 10), s.now()) {
+		return domain.TooMany("查詢會員太頻繁,請一分鐘後再試")
+	}
+	return nil
+}
+
+// FindMember 用完整的手機號碼找一位會員,給結帳時使用。
+//
+// 外場只能這樣查:要先知道號碼,而且一次一位。會員名單是個資,只有店長看得到。
+func (s *Service) FindMember(ctx context.Context, actorID int64, phone string) (domain.Member, error) {
+	phone, err := domain.ParsePhone(phone)
+	if err != nil {
+		return domain.Member{}, err
+	}
+	if err := s.limitLookups(actorID); err != nil {
+		return domain.Member{}, err
+	}
+	return s.store.GetMemberByPhone(ctx, phone)
+}
+
+// JoinMember 加入會員。號碼重複時會失敗,等於也能查出誰是會員,所以和查詢共用次數上限。
+func (s *Service) JoinMember(ctx context.Context, actorID int64, in MemberInput) (domain.Member, error) {
+	member := domain.Member{Phone: in.Phone, Name: in.Name, CreatedAt: s.now()}
+	if err := member.Validate(); err != nil {
+		return domain.Member{}, err
+	}
+	if err := s.limitLookups(actorID); err != nil {
+		return domain.Member{}, err
+	}
+	if err := s.store.CreateMember(ctx, &member); err != nil {
+		return domain.Member{}, err
+	}
+	s.publish(TopicMembers)
+	return member, nil
+}
+
+// Members 回傳會員名單,可以用手機號碼或稱呼的一部分搜尋。
+func (s *Service) Members(ctx context.Context, keyword string) (domain.MemberList, error) {
+	var list domain.MemberList
+	// 名單和總人數是兩次查詢,放在同一個交易才對得起來。
+	err := s.store.InTx(ctx, func(repo Repository) (err error) {
+		list, err = repo.SearchMembers(ctx, strings.TrimSpace(keyword), memberListLimit)
+		return err
+	})
+	return list, err
+}
+
+// MemberSummary 回傳會員人數與還沒用掉的總點數。
+func (s *Service) MemberSummary(ctx context.Context) (domain.MemberSummary, error) {
+	return s.store.MemberSummary(ctx)
+}
+
+// modifyMember 是修改會員的共用骨架:交易內讀出會員 → 套用變更 → 重新讀出結果。
+func (s *Service) modifyMember(ctx context.Context, id int64, change func(repo Repository, member domain.Member) error) (domain.Member, error) {
+	var result domain.Member
+	err := s.store.InTx(ctx, func(repo Repository) error {
+		member, err := repo.GetMember(ctx, id)
+		if err != nil {
+			return err
+		}
+		if err := change(repo, member); err != nil {
+			return err
+		}
+		result, err = repo.GetMember(ctx, id)
+		return err
+	})
+	if err != nil {
+		return domain.Member{}, err
+	}
+	s.publish(TopicMembers)
+	return result, nil
+}
+
+// UpdateMember 修改手機號碼與稱呼,點數不變。
+func (s *Service) UpdateMember(ctx context.Context, id int64, in MemberInput) (domain.Member, error) {
+	return s.modifyMember(ctx, id, func(repo Repository, member domain.Member) error {
+		member.Phone, member.Name = in.Phone, in.Name
+		if err := member.Validate(); err != nil {
+			return err
+		}
+		return repo.UpdateMember(ctx, member)
+	})
+}
+
+// AdjustPoints 由店長手動增減點數。actorID 是執行操作的店長。
+func (s *Service) AdjustPoints(ctx context.Context, actorID, id int64, adjustment domain.PointAdjustment) (domain.Member, error) {
+	return s.modifyMember(ctx, id, func(repo Repository, member domain.Member) error {
+		// 餘額在同一個交易內讀取與檢查,兩台裝置同時扣點也不會變成負數。
+		if err := adjustment.Validate(member.Points); err != nil {
+			return err
+		}
+		return repo.AddPointEntry(ctx, domain.PointEntry{
+			MemberID:  id,
+			UserID:    actorID,
+			Kind:      domain.PointAdjust,
+			Points:    adjustment.Points,
+			Reason:    adjustment.Reason,
+			CreatedAt: s.now(),
+		})
+	})
+}
+
+// DeleteMember 刪除會員的手機號碼、稱呼與點數紀錄,無法復原。訂單與營業額不受影響。
+func (s *Service) DeleteMember(ctx context.Context, id int64) error {
+	if err := s.store.DeleteMember(ctx, id); err != nil {
+		return err
+	}
+	s.publish(TopicMembers)
+	return nil
+}
+
+// PointHistory 回傳某位會員最近的點數紀錄。
+func (s *Service) PointHistory(ctx context.Context, id int64) ([]domain.PointEntry, error) {
+	var entries []domain.PointEntry
+	err := s.store.InTx(ctx, func(repo Repository) error {
+		// 先確認會員存在,否則「沒有這位會員」和「沒有紀錄」看起來會一樣。
+		if _, err := repo.GetMember(ctx, id); err != nil {
+			return err
+		}
+		var err error
+		entries, err = repo.ListPointEntries(ctx, id, pointEntryLimit)
+		return err
+	})
+	return entries, err
+}
+
+// LoyaltyRule 回傳目前的集點方案。
+func (s *Service) LoyaltyRule(ctx context.Context) (domain.LoyaltyRule, error) {
+	return s.store.GetLoyaltyRule(ctx)
+}
+
+// SaveLoyaltyRule 修改集點方案,從下一筆結帳開始生效。
+func (s *Service) SaveLoyaltyRule(ctx context.Context, rule domain.LoyaltyRule) (domain.LoyaltyRule, error) {
+	if err := rule.Validate(); err != nil {
+		return domain.LoyaltyRule{}, err
+	}
+	if err := s.store.UpdateLoyaltyRule(ctx, rule); err != nil {
+		return domain.LoyaltyRule{}, err
+	}
+	s.publish(TopicMembers)
+	return rule, nil
+}

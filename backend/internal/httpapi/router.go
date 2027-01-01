@@ -66,6 +66,9 @@ func NewHandler(d Deps) http.Handler {
 	mux.HandleFunc("PUT /api/orders/{id}/table", a.allow(floorRole, a.moveTable))
 	mux.HandleFunc("POST /api/orders/{id}/checkout", a.allow(floorRole, a.checkout))
 	mux.HandleFunc("POST /api/orders/{id}/cancel", a.allow(floorRole, a.cancelOrder))
+	mux.HandleFunc("GET /api/loyalty", a.allow(floorRole, a.getLoyaltyRule))
+	mux.HandleFunc("GET /api/members/lookup", a.allow(floorRole, a.lookupMember))
+	mux.HandleFunc("POST /api/members", a.allow(floorRole, a.createMember))
 
 	// 僅店長
 	mux.HandleFunc("POST /api/menu/items", a.allow(adminRole, a.createMenuItem))
@@ -79,6 +82,13 @@ func NewHandler(d Deps) http.Handler {
 	mux.HandleFunc("PUT /api/users/{id}", a.allow(adminRole, a.updateUser))
 	mux.HandleFunc("GET /api/backups", a.allow(adminRole, a.backupStatus))
 	mux.HandleFunc("POST /api/backups", a.allow(adminRole, a.runBackup))
+	mux.HandleFunc("PUT /api/loyalty", a.allow(adminRole, a.updateLoyaltyRule))
+	mux.HandleFunc("GET /api/members", a.allow(adminRole, a.listMembers))
+	mux.HandleFunc("GET /api/members/summary", a.allow(adminRole, a.memberSummary))
+	mux.HandleFunc("PUT /api/members/{id}", a.allow(adminRole, a.updateMember))
+	mux.HandleFunc("DELETE /api/members/{id}", a.allow(adminRole, a.deleteMember))
+	mux.HandleFunc("GET /api/members/{id}/points", a.allow(adminRole, a.pointHistory))
+	mux.HandleFunc("POST /api/members/{id}/points", a.allow(adminRole, a.adjustPoints))
 
 	// 較精確的路徑優先,所以這裡只會接到上面沒有定義的 API。
 	mux.HandleFunc("/api/", a.handle(func(http.ResponseWriter, *http.Request) error {

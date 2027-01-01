@@ -39,7 +39,8 @@ type Repository interface {
 
 	SalesReport(ctx context.Context, from, to string) (domain.SalesReport, error)
 
-	UserRepository // 介面可以內嵌介面,定義在 auth.go
+	UserRepository   // 介面可以內嵌介面,定義在 auth.go
+	MemberRepository // 定義在 members.go
 }
 
 // Store 是 Repository 加上交易能力。
@@ -57,9 +58,10 @@ type Notifier interface {
 
 // 通知主題。
 const (
-	TopicMenu   = "menu"
-	TopicTables = "tables"
-	TopicOrders = "orders"
+	TopicMenu    = "menu"
+	TopicTables  = "tables"
+	TopicOrders  = "orders"
+	TopicMembers = "members" // 會員、點數或集點方案
 )
 
 type noopNotifier struct{}
@@ -78,6 +80,7 @@ type Service struct {
 	decoyHash    string // 帳號不存在時拿來比對的假雜湊
 	loginLimit   *auth.Limiter
 	addressLimit *auth.Limiter
+	lookupLimit  *auth.Limiter // 查會員的次數
 
 	setupMu   sync.Mutex
 	setupCode string
@@ -108,6 +111,7 @@ func New(store Store, opts ...Option) *Service {
 		hasher:       auth.Hasher{Iterations: auth.DefaultIterations},
 		loginLimit:   auth.NewLimiter(loginAttempts, attemptWindow),
 		addressLimit: auth.NewLimiter(addressAttempts, attemptWindow),
+		lookupLimit:  auth.NewLimiter(memberLookups, memberLookupWindow),
 	}
 	for _, opt := range opts {
 		opt(s)

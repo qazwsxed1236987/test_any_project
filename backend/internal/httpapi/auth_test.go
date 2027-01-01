@@ -103,7 +103,7 @@ func TestPermissionMatrix(t *testing.T) {
 	}
 	// 每一列:請求,以及 未登入 / 店長 / 外場 / 廚房 預期的狀態碼。
 	// 寫入類請求故意送空資料:通過權限檢查後會得到 400 或 404,代表「進得去」。
-	// (訂單 999 不存在所以是 404。)
+	// (訂單與會員 999 不存在所以是 404。)
 	tests := []struct {
 		method, path                  string
 		anonymous, boss, waiter, cook int
@@ -119,6 +119,9 @@ func TestPermissionMatrix(t *testing.T) {
 		{"PUT", "/api/orders/999/table", 401, 404, 404, 403},
 		{"POST", "/api/orders/999/items", 401, 404, 404, 403},
 		{"PUT", "/api/tables/1/state", 401, 400, 400, 403},
+		{"GET", "/api/loyalty", 401, 200, 200, 403},
+		{"GET", "/api/members/lookup", 401, 400, 400, 403},
+		{"POST", "/api/members", 401, 400, 400, 403},
 		{"POST", "/api/menu/items", 401, 400, 403, 403},
 		{"PUT", "/api/menu/items/1", 401, 400, 403, 403},
 		{"POST", "/api/tables", 401, 400, 403, 403},
@@ -130,6 +133,13 @@ func TestPermissionMatrix(t *testing.T) {
 		{"PUT", "/api/users/1", 401, 400, 403, 403},
 		{"GET", "/api/backups", 401, 200, 403, 403},
 		{"POST", "/api/backups", 401, 201, 403, 403},
+		{"PUT", "/api/loyalty", 401, 400, 403, 403},
+		{"GET", "/api/members", 401, 200, 403, 403},
+		{"GET", "/api/members/summary", 401, 200, 403, 403},
+		{"PUT", "/api/members/999", 401, 404, 403, 403},
+		{"DELETE", "/api/members/999", 401, 404, 403, 403},
+		{"GET", "/api/members/999/points", 401, 404, 403, 403},
+		{"POST", "/api/members/999/points", 401, 404, 403, 403},
 	}
 	for _, tt := range tests {
 		want := map[string]int{"anonymous": tt.anonymous, "boss": tt.boss, "waiter": tt.waiter, "cook": tt.cook}

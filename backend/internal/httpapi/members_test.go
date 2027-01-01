@@ -1,0 +1,154 @@
+package httpapi
+
+import (
+	"bytes"
+	"encoding/json"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"snackpos/internal/domain"
+	"snackpos/internal/realtime"
+	"snackpos/internal/service"
+	"snackpos/internal/store/sqlite"
+)
+
+func TestMembersOverHTTP(t *testing.T) {
+	server := newTestServer(t)
+	waiter := loginJar(t, server, "waiter")
+
+	// 外場可以加入會員,再用完整的手機號碼查回來
+	if got := as(t, server, waiter, "POST", "/api/members", `{"phone":"0900-000-001","name":"王小姐"}`); got != 201 {
+		t.Fatalf("加入會員 = %d", got)
+	}
+	if got := as(t, server, waiter, "GET", "/api/members/lookup?phone=0900-000-001", ""); got != 200 {
+		t.Errorf("查會員 = %d", got)
+	}
+	tests := []struct {
+		name, method, path, body string
+		want                     int
+	}{
+		{"只給部分號碼", "GET", "/api/members/lookup?phone=0900", "", 400},
+		{"還不是會員", "GET", "/api/members/lookup?phone=0900000009", "", 404},
+		{"號碼重複", "POST", "/api/members", `{"phone":"0900000001","name":"別人"}`, 409},
+		{"加入時不能自己帶點數", "POST", "/api/members", `{"phone":"0900000002","name":"陳先生","points":999}`, 400},
+		{"沒寫原因", "POST", "/api/members/1/points", `{"points":5}`, 400},
+		{"扣成負數", "POST", "/api/members/1/points", `{"points":-1,"reason":"扣太多"}`, 409},
+		{"點數不是整數", "POST", "/api/members/1/points", `{"points":1.5,"reason":"小數"}`, 400},
+		{"方案不合理", "PUT", "/api/loyalty", `{"earning":true,"redeeming":true,"spendPerPoint":1,"redeemPoints":1,"redeemAmount":2}`, 400},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if status, body := call(t, server, tt.method, tt.path, tt.body); status != tt.want {
+				t.Errorf("status = %d,預期 %d(%s)", status, tt.want, body)
+			}
+		})
+	}
+
+	// 錯誤訊息不帶出號碼:系統錯誤的訊息會寫進紀錄檔,一律不放個資最保險
+	if _, body := call(t, server, "POST", "/api/members", `{"phone":"0900000001","name":"別人"}`); strings.TrimSpace(body) != `{"error":"手機號碼重複"}` {
+		t.Errorf("號碼重複的訊息 = %s", body)
+	}
+
+	// 店長調整點數,紀錄看得出是誰調的
+	status, body := call(t, server, "POST", "/api/members/1/points", `{"points":5,"reason":"補上次漏集"}`)
+	var member domain.Member
+	if err := json.Unmarshal([]byte(body), &member); status != 200 || err != nil || member.Points != 5 {
+		t.Fatalf("調整點數 %d %s", status, body)
+	}
+	status, body = call(t, server, "GET", "/api/members/1/points", "")
+	if status != 200 || !strings.Contains(body, `"username":"boss"`) || !strings.Contains(body, "補上次漏集") {
+		t.Errorf("點數紀錄 %d %s", status, body)
+	}
+	// 欄位名稱是和前端的約定,改了畫面就會壞
+	status, body = call(t, server, "GET", "/api/members?q=0900", "")
+	if status != 200 || !strings.HasPrefix(body, `{"members":[{"id":1,"phone":"0900000001","name":"王小姐","points":5,`) || !strings.HasSuffix(strings.TrimSpace(body), `}],"total":1}`) {
+		t.Errorf("會員名單 %d %s", status, body)
+	}
+	if status, body = call(t, server, "GET", "/api/members/summary", ""); status != 200 || strings.TrimSpace(body) != `{"members":1,"points":5}` {
+		t.Errorf("總計 %d %s", status, body)
+	}
+
+	// 店長修改集點方案,外場查得到新的設定
+	rule := `{"earning":true,"redeeming":false,"spendPerPoint":50,"redeemPoints":10,"redeemAmount":25}`
+	if status, body = call(t, server, "PUT", "/api/loyalty", rule); status != 200 {
+		t.Fatalf("修改方案 %d %s", status, body)
+	}
+	if status, body = call(t, server, "GET", "/api/loyalty", ""); status != 200 || strings.TrimSpace(body) != rule {
+		t.Errorf("修改後的方案 %d %s", status, body)
+	}
+
+	if status, body = call(t, server, "DELETE", "/api/members/1", "{}"); status != http.StatusNoContent {
+		t.Fatalf("刪除會員 %d %s", status, body)
+	}
+	if got := as(t, server, waiter, "GET", "/api/members/lookup?phone=0900000001", ""); got != 404 {
+		t.Errorf("刪除後 = %d,預期 404", got)
+	}
+}
+
+// 查會員的次數上限是每個帳號分開算:外場亂猜號碼被擋下時,店長仍能使用。
+func TestLookupLimitPerAccount(t *testing.T) {
+	server := newTestServer(t)
+	waiter, boss := loginJar(t, server, "waiter"), loginJar(t, server, "boss")
+	const lookup = "/api/members/lookup?phone=0900000009"
+	for range 60 {
+		if got := as(t, server, waiter, "GET", lookup, ""); got != 404 {
+			t.Fatalf("還沒到上限 = %d,預期 404", got)
+		}
+	}
+	tests := []struct {
+		name               string
+		jar                http.CookieJar
+		method, path, body string
+		want               int
+	}{
+		{"外場再查", waiter, "GET", lookup, "", 429},
+		{"外場改用加入會員試探", waiter, "POST", "/api/members", `{"phone":"0900000009","name":"試探"}`, 429},
+		{"店長不受影響", boss, "GET", lookup, "", 404},
+		{"店長可以加入會員", boss, "POST", "/api/members", `{"phone":"0900000009","name":"王小姐"}`, 201},
+	}
+	for _, tt := range tests {
+		if got := as(t, server, tt.jar, tt.method, tt.path, tt.body); got != tt.want {
+			t.Errorf("%s = %d,預期 %d", tt.name, got, tt.want)
+		}
+	}
+}
+
+// 手機號碼與稱呼是個資,不可以寫進紀錄檔。
+func TestMemberDataNotLogged(t *testing.T) {
+	store, err := sqlite.Open(t.Context(), filepath.Join(t.TempDir(), "test.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { store.Close() })
+	hub := realtime.NewHub()
+	svc := service.New(store, testHasher())
+	createTestUsers(t, svc)
+
+	var log bytes.Buffer
+	deps := testDeps(t, svc, hub, store, nil)
+	deps.Log = slog.New(slog.NewTextHandler(&log, nil))
+	server := httptest.NewServer(NewHandler(deps))
+	boss := loginJar(t, server, "boss")
+	for _, request := range [][3]string{
+		{"POST", "/api/members", `{"phone":"0900000001","name":"王小姐"}`},
+		{"POST", "/api/members", `{"phone":"0900000001","name":"王小姐"}`}, // 號碼重複的錯誤
+		{"GET", "/api/members/lookup?phone=0900000001", ""},
+		{"GET", "/api/members?q=0900000001", ""},
+	} {
+		as(t, server, boss, request[0], request[1], request[2])
+	}
+	server.Close() // 等所有請求結束,紀錄才寫完整
+
+	if !strings.Contains(log.String(), "/api/members/lookup") {
+		t.Fatalf("沒有記到請求,這個測試就沒有意義: %s", log.String())
+	}
+	for _, secret := range []string{"0900000001", "王小姐"} {
+		if strings.Contains(log.String(), secret) {
+			t.Errorf("紀錄檔出現會員個資 %q: %s", secret, log.String())
+		}
+	}
+}
