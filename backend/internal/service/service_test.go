@@ -22,6 +22,8 @@ type fixture struct {
 	tables map[string]domain.TableView
 	clock  time.Time
 	topics topicLog
+
+	lookups int64 // points 查過幾次會員
 }
 
 // topicLog 記下 service 發出的通知。有些測試會從多個 goroutine 同時呼叫,所以要上鎖。
@@ -135,7 +137,7 @@ func TestDineInFlowAndReport(t *testing.T) {
 		t.Fatalf("加點後 total=%d items=%d", order.Total, len(order.Items))
 	}
 
-	order, err = f.svc.Checkout(ctx, order.ID, domain.Payment{Method: domain.PayCash, Discount: 5, Received: 100})
+	order, err = f.svc.Checkout(ctx, 0, order.ID, domain.Payment{Method: domain.PayCash, Discount: 5, Received: 100})
 	if err != nil {
 		t.Fatal(err)
 	}

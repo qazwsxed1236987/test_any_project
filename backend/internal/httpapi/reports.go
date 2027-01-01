@@ -64,7 +64,7 @@ func reportCSV(report domain.SalesReport) ([]byte, error) {
 		rows = append(rows, []string{safeCell(i.Name), safeCell(i.Category), num(i.Qty), num(i.Amount)})
 	}
 
-	// 以下四個區塊給對帳用,接在原有內容後面,數字和報表畫面相同。
+	// 以下的區塊給對帳用,接在原有內容後面,數字和報表畫面相同。
 	rows = append(rows, []string{}, []string{"付款方式", "訂單數", "營業額"})
 	for _, g := range report.ByPayment {
 		rows = append(rows, []string{paymentNames[g.Key], num(g.Orders), num(g.Revenue)})
@@ -81,6 +81,9 @@ func reportCSV(report domain.SalesReport) ([]byte, error) {
 	for _, c := range report.ByCategory {
 		rows = append(rows, []string{safeCell(c.Category), num(c.Qty), num(c.Amount)})
 	}
+	// 餐點金額 - 折扣 - 點數折抵 = 實收營業額
+	rows = append(rows, []string{}, []string{"點數折抵(元)", "用掉點數", "給出點數"},
+		[]string{num(report.Summary.PointsDiscount), num(report.Summary.PointsUsed), num(report.Summary.PointsEarned)})
 	if err := cw.WriteAll(rows); err != nil { // WriteAll 會自動 Flush
 		return nil, err
 	}

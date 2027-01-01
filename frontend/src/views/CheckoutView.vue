@@ -5,28 +5,53 @@ import { api } from '../api.js'
 import { useLive } from '../live.js'
 import { useBusy } from '../ui.js'
 import { money, orderType, paymentMethod } from '../format.js'
+import { pointsFor, redeem } from '../loyalty.js'
+import MemberLookup from '../components/MemberLookup.vue'
 
 const orderId = Number(useRoute().params.orderId)
 const order = ref(null)
 const method = ref('cash')
 const discount = ref(0)
 const received = ref('')
+const rule = ref(null) // 集點方案
+const member = ref(null)
+const wantedPoints = ref(0)
 const { busy, run } = useBusy()
 
-const { error, refresh } = useLive(['orders'], async () => {
-  order.value = await api.order(orderId)
+const { error, refresh } = useLive(['orders', 'members'], async () => {
+  ;[order.value, rule.value] = await Promise.all([api.order(orderId), api.loyalty()])
 })
 
 const items = computed(() => order.value?.items.filter((i) => i.status !== 'cancelled') ?? [])
 const subtotal = computed(() => order.value?.subtotal ?? 0)
 // 折扣限制在 0 到小計之間的整數
 const safeDiscount = computed(() => Math.min(subtotal.value, Math.max(0, Math.trunc(Number(discount.value) || 0))))
-const due = computed(() => subtotal.value - safeDiscount.value)
+// 先扣折扣,再折點數;最後用實付金額計算可以得到幾點
+const beforePoints = computed(() => subtotal.value - safeDiscount.value)
+const redeemUpTo = (points) => redeem(rule.value, member.value?.points ?? 0, beforePoints.value, points)
+const redeemed = computed(() => redeemUpTo(wantedPoints.value))
+const mostPoints = computed(() => redeemUpTo(Infinity).points)
+const due = computed(() => beforePoints.value - redeemed.value.discount)
 const change = computed(() => Number(received.value || 0) - due.value)
 const canPay = computed(
   () => items.value.length > 0 && (method.value !== 'cash' || change.value >= 0),
 )
 const quickAmounts = computed(() => [...new Set([due.value, ...[100, 500, 1000].filter((n) => n > due.value)])])
+
+function clearMember() {
+  member.value = null
+  wantedPoints.value = 0
+}
+
+// 收款失敗可能是點數剛在別台裝置用掉,或會員剛被刪除
+async function reloadMember() {
+  if (!member.value) return
+  try {
+    member.value = await api.findMember(member.value.phone)
+  } catch (e) {
+    if (e.status === 404) clearMember()
+  }
+}
 
 function pay() {
   run(async () => {
@@ -35,11 +60,14 @@ function pay() {
         method: method.value,
         discount: safeDiscount.value,
         received: method.value === 'cash' ? Number(received.value || 0) : 0,
+        memberPhone: member.value?.phone ?? '',
+        usePoints: redeemed.value.points,
         // 告訴後端「畫面上顯示的金額」,若期間有人加點會被拒絕
         expectedTotal: due.value,
       })
     } catch (e) {
       await refresh()
+      await reloadMember()
       throw e
     }
   })
@@ -78,6 +106,26 @@ function pay() {
         <div class="muted">應收金額</div>
         <div class="amount-due">{{ money(due) }}</div>
 
+        <template v-if="rule?.earning || rule?.redeeming">
+          <MemberLookup v-if="!member" v-model="member" />
+          <div v-else class="field">
+            <div class="line-top">
+              <strong class="grow">{{ member.name }}・{{ member.points }} 點</strong>
+              <button @click="clearMember">不用會員</button>
+            </div>
+            <template v-if="rule.redeeming">
+              <label for="points">折抵點數(每 {{ rule.redeemPoints }} 點折 {{ money(rule.redeemAmount) }},請先核對稱呼)</label>
+              <div class="input-row">
+                <input id="points" v-model="wantedPoints" type="number" inputmode="numeric" min="0" :max="mostPoints" :step="rule.redeemPoints" />
+                <button :disabled="!mostPoints" @click="wantedPoints = mostPoints">用 {{ mostPoints }} 點</button>
+              </div>
+            </template>
+            <div>
+              <template v-if="redeemed.points">用 {{ redeemed.points }} 點折 {{ money(redeemed.discount) }}・</template>這次可得 {{ pointsFor(rule, due) }} 點
+            </div>
+          </div>
+        </template>
+
         <div class="field">
           <label for="discount">整單折扣(元)</label>
           <input id="discount" v-model="discount" type="number" inputmode="numeric" min="0" :max="subtotal" />
@@ -114,10 +162,14 @@ function pay() {
         <div class="muted">實收營業額({{ paymentMethod[order.paymentMethod] }})</div>
         <div class="amount-due">{{ money(order.total) }}</div>
         <p v-if="order.discount">折扣 {{ money(order.discount) }}</p>
+        <p v-if="order.pointsDiscount">點數折抵 {{ money(order.pointsDiscount) }}</p>
         <template v-if="order.paymentMethod === 'cash'">
           <p>實收 {{ money(order.received) }}</p>
           <p class="total-row"><span>找零</span><span>{{ money(order.change) }}</span></p>
         </template>
+        <p v-if="order.pointsBalance !== null" class="notice">
+          會員點數:用了 {{ order.pointsUsed }} 點,得到 {{ order.pointsEarned }} 點,還剩 {{ order.pointsBalance }} 點
+        </p>
         <router-link to="/" class="button">回座位圖</router-link>
       </section>
 

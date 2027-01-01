@@ -149,6 +149,58 @@ func (s *Service) AdjustPoints(ctx context.Context, actorID, id int64, adjustmen
 	})
 }
 
+// payingMember 查出結帳要集點的會員與目前的集點方案;phone 是空字串時回傳 nil。
+//
+// 要在結帳的交易內呼叫:查到的點數才會是最新的,同一位會員的點數不會被兩張單重複折抵。
+func payingMember(ctx context.Context, repo Repository, phone string) (*domain.PayingMember, error) {
+	if phone == "" {
+		return nil, nil
+	}
+	phone, err := domain.ParsePhone(phone)
+	if err != nil {
+		return nil, err
+	}
+	member, err := repo.GetMemberByPhone(ctx, phone)
+	if err != nil {
+		return nil, err
+	}
+	rule, err := repo.GetLoyaltyRule(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return &domain.PayingMember{Member: member, Rule: rule}, nil
+}
+
+// addOrderPoints 把訂單用掉與得到的點數寫進紀錄。
+func addOrderPoints(ctx context.Context, repo Repository, actorID int64, order domain.Order, now time.Time) error {
+	if order.MemberID == nil {
+		return nil
+	}
+	for _, change := range []struct {
+		kind   domain.PointKind
+		points int
+	}{
+		{domain.PointRedeem, -order.PointsUsed},
+		{domain.PointEarn, order.PointsEarned},
+	} {
+		if change.points == 0 {
+			continue
+		}
+		err := repo.AddPointEntry(ctx, domain.PointEntry{
+			MemberID:  *order.MemberID,
+			OrderID:   &order.ID,
+			UserID:    actorID,
+			Kind:      change.kind,
+			Points:    change.points,
+			CreatedAt: now,
+		})
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // DeleteMember 刪除會員的手機號碼、稱呼與點數紀錄,無法復原。訂單與營業額不受影響。
 func (s *Service) DeleteMember(ctx context.Context, id int64) error {
 	if err := s.store.DeleteMember(ctx, id); err != nil {

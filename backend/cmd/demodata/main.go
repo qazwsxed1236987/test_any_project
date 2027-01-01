@@ -119,7 +119,7 @@ func run() error {
 				payment.Discount = 10
 			}
 			payment.Received = (order.Total + 99) / 100 * 100 // 現金以百元鈔付款
-			if _, err := svc.Checkout(ctx, order.ID, payment); err != nil {
+			if _, err := svc.Checkout(ctx, 0, order.ID, payment); err != nil {
 				return fmt.Errorf("示範訂單結帳: %w", err)
 			}
 			created++

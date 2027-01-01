@@ -1,0 +1,61 @@
+// 執行:在 frontend 資料夾執行 node --test tests/loyalty.test.js
+// 數字和後端 internal/domain/loyalty_test.go 用同一組,兩邊的算法才會一致。
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { describeCashback, describeChanges, pointsFor, redeem, sameRule } from '../src/loyalty.js'
+
+const rule = { earning: true, redeeming: true, spendPerPoint: 20, redeemPoints: 1, redeemAmount: 1 }
+const card = { earning: true, redeeming: true, spendPerPoint: 50, redeemPoints: 10, redeemAmount: 25 }
+
+test('實付金額換成點數,零頭捨去', () => {
+  for (const [paid, want] of [[0, 0], [19, 0], [20, 1], [99, 4], [100, 5]]) assert.equal(pointsFor(rule, paid), want)
+  assert.equal(pointsFor(card, 100), 2)
+  assert.equal(pointsFor({ ...rule, earning: false }, 100), 0)
+  assert.equal(pointsFor(null, 100), 0) // 方案還沒載入
+})
+
+test('折抵不超過手上的點數與應收金額', () => {
+  assert.deepEqual(redeem(rule, 12, 80, 12), { points: 12, discount: 12 })
+  assert.deepEqual(redeem(rule, 12, 80, 99), { points: 12, discount: 12 })
+  assert.deepEqual(redeem(rule, 100, 40, Infinity), { points: 40, discount: 40 })
+  assert.deepEqual(redeem(rule, 12, 80, 0), { points: 0, discount: 0 })
+})
+
+test('集點卡:只能用 10 點的倍數', () => {
+  assert.deepEqual(redeem(card, 25, 90, 20), { points: 20, discount: 50 })
+  assert.deepEqual(redeem(card, 25, 90, 15), { points: 10, discount: 25 })
+  assert.deepEqual(redeem(card, 9, 90, 9), { points: 0, discount: 0 })
+  assert.deepEqual(redeem(card, 100, 90, Infinity), { points: 30, discount: 75 }) // 再折就變負數
+})
+
+test('關閉折抵、沒載入、亂打的字都當成不折抵', () => {
+  const none = { points: 0, discount: 0 }
+  assert.deepEqual(redeem({ ...rule, redeeming: false }, 12, 80, 12), none)
+  assert.deepEqual(redeem(null, 12, 80, 12), none)
+  for (const wanted of ['', 'abc', undefined, -5]) assert.deepEqual(redeem(rule, 12, 80, wanted), none)
+})
+
+test('回饋比例', () => {
+  assert.equal(describeCashback(rule), '每花 $20 可以折 $1,大約回饋 5%')
+  assert.equal(describeCashback(card), '每花 $500 可以折 $25,大約回饋 5%')
+  assert.equal(describeCashback({ ...rule, spendPerPoint: 30 }), '每花 $30 可以折 $1,大約回饋 3.3%')
+  assert.equal(describeCashback({ ...rule, spendPerPoint: 10000 }), '每花 $10,000 可以折 $1,大約回饋 不到 0.1%')
+  for (const bad of ['', 0, -1, 1.5]) assert.equal(describeCashback({ ...rule, spendPerPoint: bad }), '')
+})
+
+test('儲存前列出改了什麼,以及對現有點數的影響', () => {
+  assert.equal(sameRule(rule, { ...rule }), true)
+  assert.equal(sameRule(rule, { ...rule, earning: false }), false)
+  assert.deepEqual(describeChanges(rule, { ...rule }, 1250), [])
+  assert.deepEqual(describeChanges(rule, { ...rule, spendPerPoint: 50 }, 1250), ['每滿 20 元得 1 點 → 每滿 50 元得 1 點'])
+  assert.deepEqual(describeChanges(rule, card, 1250), [
+    '每滿 20 元得 1 點 → 每滿 50 元得 1 點',
+    '1 點折 1 元 → 10 點折 25 元',
+    '會員手上共有 1250 點,最多可折抵的金額會從 $1,250 變成 $3,125',
+  ])
+  assert.deepEqual(describeChanges(rule, { ...rule, redeemAmount: 2 }, 0), ['1 點折 1 元 → 1 點折 2 元'])
+  assert.deepEqual(describeChanges(rule, { ...rule, earning: false, redeeming: false }, 5), [
+    '關閉集點:結帳不再給點',
+    '關閉折抵:點數會保留,但暫時不能用',
+  ])
+})

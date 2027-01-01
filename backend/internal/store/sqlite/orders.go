@@ -41,12 +41,14 @@ func (q *queries) UpdateOrder(ctx context.Context, o domain.Order) error {
 		UPDATE orders SET table_id = ?, guests = ?, status = ?, note = ?,
 			subtotal = ?, discount = ?, total = ?,
 			payment_method = ?, received = ?, change_due = ?,
-			closed_at = ?, paid_date = ?, paid_hour = ?
+			closed_at = ?, paid_date = ?, paid_hour = ?,
+			member_id = ?, points_used = ?, points_discount = ?, points_earned = ?, points_balance = ?
 		WHERE id = ?`,
 		o.TableID, o.Guests, o.Status, o.Note,
 		o.Subtotal, o.Discount, o.Total,
 		o.PaymentMethod, o.Received, o.Change,
 		closedAt, o.PaidDate, o.PaidHour,
+		o.MemberID, o.PointsUsed, o.PointsDiscount, o.PointsEarned, o.PointsBalance,
 		o.ID)
 	if err != nil {
 		return translate(err, "此桌的未結帳訂單")
@@ -79,7 +81,8 @@ func (q *queries) UpdateOrderItemStatus(ctx context.Context, itemID int64, statu
 const orderSelect = `
 	SELECT o.id, o.order_date, o.seq, o.type, o.table_id, COALESCE(t.name, ''), o.guests, o.status, o.note,
 		o.subtotal, o.discount, o.total, o.payment_method, o.received, o.change_due,
-		o.created_at, o.closed_at, o.paid_date, o.paid_hour
+		o.created_at, o.closed_at, o.paid_date, o.paid_hour,
+		o.member_id, o.points_used, o.points_discount, o.points_earned, o.points_balance
 	FROM orders o
 	LEFT JOIN dining_tables t ON t.id = o.table_id`
 
@@ -91,7 +94,8 @@ func scanOrder(s scanner) (domain.Order, error) {
 	)
 	err := s.Scan(&o.ID, &o.Date, &o.Seq, &o.Type, &o.TableID, &o.TableName, &o.Guests, &o.Status, &o.Note,
 		&o.Subtotal, &o.Discount, &o.Total, &o.PaymentMethod, &o.Received, &o.Change,
-		&createdAt, &closedAt, &o.PaidDate, &o.PaidHour)
+		&createdAt, &closedAt, &o.PaidDate, &o.PaidHour,
+		&o.MemberID, &o.PointsUsed, &o.PointsDiscount, &o.PointsEarned, &o.PointsBalance)
 	if err != nil {
 		return domain.Order{}, err
 	}

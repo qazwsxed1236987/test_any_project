@@ -56,7 +56,7 @@ func TestCheckout(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			o := newOrder()
-			err := o.Checkout(tt.payment, now)
+			err := o.Checkout(tt.payment, nil, now)
 
 			if tt.wantErr != nil {
 				if !errors.Is(err, tt.wantErr) {
@@ -82,14 +82,14 @@ func TestCheckout(t *testing.T) {
 
 func TestCheckoutRejectsEmptyAndClosedOrders(t *testing.T) {
 	empty := Order{Status: OrderOpen}
-	if err := empty.Checkout(Payment{Method: PayCard}, time.Now()); !errors.Is(err, ErrConflict) {
+	if err := empty.Checkout(Payment{Method: PayCard}, nil, time.Now()); !errors.Is(err, ErrConflict) {
 		t.Errorf("空訂單: err = %v", err)
 	}
 	o := newOrder()
-	if err := o.Checkout(Payment{Method: PayCard}, time.Now()); err != nil {
+	if err := o.Checkout(Payment{Method: PayCard}, nil, time.Now()); err != nil {
 		t.Fatal(err)
 	}
-	if err := o.Checkout(Payment{Method: PayCard}, time.Now()); !errors.Is(err, ErrConflict) {
+	if err := o.Checkout(Payment{Method: PayCard}, nil, time.Now()); !errors.Is(err, ErrConflict) {
 		t.Errorf("重複結帳: err = %v", err)
 	}
 	if err := o.Cancel(time.Now()); !errors.Is(err, ErrConflict) {

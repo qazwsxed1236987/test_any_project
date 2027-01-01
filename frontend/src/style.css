@@ -116,6 +116,13 @@ main { padding: 16px; max-width: 1400px; margin: 0 auto; }
 .checkout-layout { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; align-items: start; }
 .amount-due { font-size: 2.6rem; font-weight: 700; }
 .field { display: flex; flex-direction: column; gap: 6px; margin-bottom: 14px; }
+.input-row { display: flex; gap: 8px; }
+.input-row input { flex: 1; min-width: 0; }
+.input-row button { white-space: nowrap; }
+
+/* 集點方案 */
+.rule-line { display: flex; align-items: center; gap: 8px 10px; flex-wrap: wrap; margin-bottom: 14px; }
+.rule-line input[type='number'] { width: 110px; text-align: right; }
 
 /* 廚房 */
 .kitchen { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; align-items: start; }

@@ -116,15 +116,21 @@ func (q *queries) ListPointEntries(ctx context.Context, memberID int64, limit in
 	list, err := collect(ctx, q.db, func(s scanner) (domain.PointEntry, error) {
 		var (
 			e         domain.PointEntry
+			orderDate string
+			orderSeq  int
 			createdAt int64
 		)
-		err := s.Scan(&e.ID, &e.MemberID, &e.OrderID, &e.Username, &e.DisplayName, &e.Kind, &e.Points, &e.Reason, &createdAt)
+		err := s.Scan(&e.ID, &e.MemberID, &e.OrderID, &orderDate, &orderSeq, &e.Username, &e.DisplayName, &e.Kind, &e.Points, &e.Reason, &createdAt)
+		if e.OrderID != nil {
+			e.OrderName = orderDate + " " + domain.FormatNumber(orderSeq) // 單號每天重新編號,要和日期一起看
+		}
 		e.CreatedAt = time.Unix(createdAt, 0)
 		return e, err
 	}, `
-		SELECT e.id, e.member_id, e.order_id, COALESCE(u.username, ''), COALESCE(u.display_name, ''),
-			e.kind, e.points, e.reason, e.created_at
+		SELECT e.id, e.member_id, e.order_id, COALESCE(o.order_date, ''), COALESCE(o.seq, 0),
+			COALESCE(u.username, ''), COALESCE(u.display_name, ''), e.kind, e.points, e.reason, e.created_at
 		FROM point_entries e
+		LEFT JOIN orders o ON o.id = e.order_id
 		LEFT JOIN users u ON u.id = e.user_id
 		WHERE e.member_id = ?
 		ORDER BY e.id DESC LIMIT ?`, memberID, limit)

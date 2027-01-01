@@ -250,14 +250,34 @@ func (s *Service) MoveTable(ctx context.Context, orderID, tableID int64) (domain
 	})
 }
 
-// Checkout 結帳。
-func (s *Service) Checkout(ctx context.Context, orderID int64, payment domain.Payment) (domain.Order, error) {
-	return s.modifyOrder(ctx, orderID, func(repo Repository, order *domain.Order) error {
-		if err := order.Checkout(payment, s.localNow()); err != nil {
+// Checkout 結帳。有會員時,折抵、給點與結帳在同一個交易內完成:要嘛全部成功,要嘛全部沒發生。
+// actorID 是操作的帳號,會記在點數紀錄裡。
+func (s *Service) Checkout(ctx context.Context, actorID, orderID int64, payment domain.Payment) (domain.Order, error) {
+	hasMember := payment.MemberPhone != ""
+	if hasMember {
+		// 結帳也會透露這支號碼是不是會員,所以和查會員共用次數上限。
+		if err := s.limitLookups(actorID); err != nil {
+			return domain.Order{}, err
+		}
+	}
+	order, err := s.modifyOrder(ctx, orderID, func(repo Repository, order *domain.Order) error {
+		member, err := payingMember(ctx, repo, payment.MemberPhone)
+		if err != nil {
 			return err
 		}
-		return repo.UpdateOrder(ctx, *order)
+		now := s.localNow()
+		if err := order.Checkout(payment, member, now); err != nil {
+			return err
+		}
+		if err := repo.UpdateOrder(ctx, *order); err != nil {
+			return err
+		}
+		return addOrderPoints(ctx, repo, actorID, *order, now)
 	})
+	if err == nil && hasMember {
+		s.publish(TopicMembers)
+	}
+	return order, err
 }
 
 // CancelOrder 取消整張訂單。

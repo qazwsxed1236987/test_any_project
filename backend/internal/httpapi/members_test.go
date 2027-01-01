@@ -117,6 +117,41 @@ func TestLookupLimitPerAccount(t *testing.T) {
 	}
 }
 
+// 結帳集點走真正的 HTTP。廚房更新進度時會收到整張訂單,裡面不能有會員的點數。
+func TestCheckoutWithMemberOverHTTP(t *testing.T) {
+	server := newTestServer(t)
+	waiter, cook := loginJar(t, server, "waiter"), loginJar(t, server, "cook")
+	call(t, server, "POST", "/api/members", `{"phone":"0900000001","name":"王小姐"}`)
+	call(t, server, "POST", "/api/members/1/points", `{"points":10,"reason":"開店禮"}`)
+	call(t, server, "POST", "/api/orders", `{"type":"takeout","items":[{"menuItemId":1,"qty":2}]}`)
+
+	checkout := `{"method":"cash","received":100,"expectedTotal":60,"memberPhone":"0900000001","usePoints":10}`
+	if got := as(t, server, cook, "POST", "/api/orders/1/checkout", checkout); got != 403 {
+		t.Errorf("廚房結帳 = %d,預期 403", got)
+	}
+	if got := as(t, server, waiter, "POST", "/api/orders/1/checkout", checkout); got != 200 {
+		t.Fatalf("外場結帳 = %d", got)
+	}
+	_, body := call(t, server, "GET", "/api/orders/1", "")
+	for _, want := range []string{`"total":60`, `"pointsUsed":10`, `"pointsDiscount":10`, `"pointsEarned":3`, `"pointsBalance":3`} {
+		if !strings.Contains(body, want) {
+			t.Errorf("訂單沒有 %s: %s", want, body)
+		}
+	}
+	if _, history := call(t, server, "GET", "/api/members/1/points", ""); !strings.Contains(history, `"username":"waiter"`) {
+		t.Errorf("點數紀錄應該記下結帳的帳號: %s", history)
+	}
+	if _, report := call(t, server, "GET", "/api/reports/sales", ""); !strings.Contains(report, `"pointsDiscount":10`) || !strings.Contains(report, `"revenue":60`) {
+		t.Errorf("報表錯誤: %s", report)
+	}
+
+	server.Client().Jar = cook
+	status, body := call(t, server, "PUT", "/api/orders/1/items/1/status", `{"status":"cooking"}`)
+	if status != 200 || !strings.Contains(body, `"pointsUsed":0`) || !strings.Contains(body, `"pointsBalance":null`) {
+		t.Errorf("廚房不該看到會員的點數 %d: %s", status, body)
+	}
+}
+
 // 手機號碼與稱呼是個資,不可以寫進紀錄檔。
 func TestMemberDataNotLogged(t *testing.T) {
 	store, err := sqlite.Open(t.Context(), filepath.Join(t.TempDir(), "test.db"))
@@ -138,6 +173,7 @@ func TestMemberDataNotLogged(t *testing.T) {
 		{"POST", "/api/members", `{"phone":"0900000001","name":"王小姐"}`}, // 號碼重複的錯誤
 		{"GET", "/api/members/lookup?phone=0900000001", ""},
 		{"GET", "/api/members?q=0900000001", ""},
+		{"POST", "/api/orders/999/checkout", `{"method":"card","memberPhone":"0900000001"}`},
 	} {
 		as(t, server, boss, request[0], request[1], request[2])
 	}
