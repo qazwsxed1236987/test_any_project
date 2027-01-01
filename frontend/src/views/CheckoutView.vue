@@ -51,7 +51,7 @@ function clearMember() {
   wantedPoints.value = 0
 }
 
-// 重新查一次會員,點數可能剛在別台裝置用掉。回傳 true 代表會員已經被刪除。
+// 重新查一次會員,點數可能剛在別台裝置用掉。回傳 true 代表用原本的號碼查不到了(會員剛被刪除,或店長改了號碼)。
 async function recheckMember() {
   if (!member.value) return false
   try {
@@ -68,11 +68,11 @@ async function recheckMember() {
 async function explainFailure(error) {
   const before = { subtotal: subtotal.value, due: due.value }
   const name = member.value?.name
-  const deleted = (await recheckMember()) ? name : ''
+  const missing = (await recheckMember()) ? name : ''
   try {
     const latest = await load() // 最後才讀訂單,才判斷得出「是不是其實已經收款」
     const after = { subtotal: subtotal.value, due: due.value }
-    return new Error(paymentFailure({ error, order: latest, before, after, deleted }))
+    return new Error(paymentFailure({ error, order: latest, before, after, missing }))
   } catch {
     await refresh() // 提示幾秒就消失;經由 refresh 讀取失敗時,畫面上方會一直顯示連線中斷
     return error

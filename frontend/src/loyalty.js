@@ -22,12 +22,12 @@ export const pointsFor = (rule, paid) => (rule?.earning ? Math.floor(paid / rule
 //   error    後端回的錯誤;沒有 status 代表連線中斷,收款可能其實已經成功
 //   order    失敗後重新讀到的訂單
 //   before、after  失敗前後的小計與應收 { subtotal, due }
-//   deleted  剛被刪除的會員稱呼;沒有被刪除就是空字串
-export function paymentFailure({ error, order, before, after, deleted = '' }) {
+//   missing  用原本的號碼已經查不到的會員稱呼(店長剛刪除會員或改了號碼);查得到就是空字串
+export function paymentFailure({ error, order, before, after, missing = '' }) {
   // 其實已經收款(回應在半路遺失,或別台裝置先收了),絕對不能叫店員再收一次
   if (!error.status || order.status !== 'open') return error.message
   const amount = `應收${after.due === before.due ? '仍是' : '改為'} ${money(after.due)},請確認後再收款`
-  if (deleted) return `${deleted}的會員資料剛被刪除。${amount}`
+  if (missing) return `${missing}的會員資料剛被修改或刪除,請重新查詢。${amount}`
   // 餐點有變動時,後端的訊息已經寫了新的金額
   if (after.subtotal !== before.subtotal || after.due === before.due) return error.message
   return `${error.message}。${amount}`
