@@ -60,8 +60,8 @@
 <text class="d mid" x="240" y="378">真的啟動並弄壞它</text>
 <path class="line" d="M240 324V336" marker-end="url(#arrow)"/>
 <rect class="box" x="174" y="402" width="132" height="50" rx="8"/>
-<text class="t mid" x="240" y="422">別人審查</text>
-<text class="d mid" x="240" y="442">寫的人不審自己</text>
+<text class="t mid" x="240" y="422">另一個 AI 審查</text>
+<text class="d mid" x="240" y="442">不審自己寫的</text>
 <path class="line" d="M240 388V400" marker-end="url(#arrow)"/>
 <rect class="box" x="174" y="466" width="132" height="50" rx="8"/>
 <text class="t mid" x="240" y="486">開 PR</text>
