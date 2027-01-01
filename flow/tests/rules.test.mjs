@@ -81,7 +81,7 @@ for (const [name, options] of [
   });
 }
 
-// 開始、接續、分支、清除、壓縮都要帶入:官方沒有寫明雲端的新對話算哪一種,而接續時 Claude Code 只會留一份。
+// 開始、接續、分支、清除、壓縮都要帶入:官方沒有寫明雲端的新對話算哪一種,而接續時 Claude Code 對相同的文字只會留一份。
 // 官方的 Explore、Plan 等子代理本來就不讀個人規則。
 test("Hook 的比對條件", () => {
   assert.ok(hooks.SessionStart.some(({ matcher }) => matcher === undefined));
