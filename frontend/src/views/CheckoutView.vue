@@ -25,7 +25,7 @@ async function load() {
   rule.value = latestRule
   return latestOrder
 }
-const { error } = useLive(['orders', 'members'], load)
+const { error, refresh } = useLive(['orders', 'members'], load)
 
 const items = computed(() => order.value?.items.filter((i) => i.status !== 'cancelled') ?? [])
 const subtotal = computed(() => order.value?.subtotal ?? 0)
@@ -74,7 +74,8 @@ async function explainFailure(error) {
     const after = { subtotal: subtotal.value, due: due.value }
     return new Error(paymentFailure({ error, order: latest, before, after, deleted }))
   } catch {
-    return error // 讀不到最新的狀態,照原本的錯誤說明
+    await refresh() // 提示幾秒就消失;經由 refresh 讀取失敗時,畫面上方會一直顯示連線中斷
+    return error
   }
 }
 
