@@ -13,7 +13,7 @@
 | 危險指令把關 | `hooks/` | 同上 |
 | 自動核准 | `scripts/approve.mjs` | 專案的 `.github/workflows/auto-merge.yml` |
 
-外掛不會載入 `CLAUDE.md`,所以規則用 Hook 帶入。外掛跟著帳號走,不用選雲端環境。`~/.claude/CLAUDE.md` 已經有同一份規則時不重複帶入;內容不同時,以外掛的為準。
+外掛不會載入 `CLAUDE.md`,所以規則用 Hook 帶入。外掛跟著帳號走,不用選雲端環境。`~/.claude/CLAUDE.md` 和外掛的規則完全相同時不重複帶入;只要不同,就帶入並以外掛的為準。
 
 ## 自動核准
 

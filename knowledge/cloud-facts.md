@@ -20,7 +20,7 @@
 - 在 claude.ai 帳號啟用的外掛,會下載到雲端 session、Projects 執行緒與登入同帳號的終端機 session(plugins/loading.md、claude-projects.md)。
 - 外掛可包含 Skills、agents、Hook、MCP;不會載入外掛根目錄的 CLAUDE.md(plugins/components.md)。
 - 外掛可以用 `SessionStart` 與 `SubagentStart` Hook 帶入文字,每段上限 10,000 字,超過時 Claude 只會看到 2,000 字的預覽(hooks.md)。實測(2027-01-01,Claude Code 2.1.358):主對話與 `general-purpose` 子代理都收得到。
-- `SessionStart` 的來源有 `startup`、`resume`、`clear`、`compact`、`fork`(hooks.md)。Explore、Plan 子代理不讀 `CLAUDE.md`(sub-agents.md)。
+- `SessionStart` 的來源有 `startup`、`resume`、`clear`、`compact`、`fork`(hooks.md)。官方沒有寫明雲端的新對話是哪一種。實測:接續時再帶入相同的文字,Claude Code 只會留一份。Explore、Plan 子代理不讀 `CLAUDE.md`(sub-agents.md)。
 - 外掛 Hook 在 Claude Code 會載入。實測(2026-12-28):帳號外掛的 Hook 在雲端 session 有效。
 - 個人帳號可上傳 zip,或加入 GitHub repo 當來源;私有 repo 需授權 Claude GitHub App(claude.com/docs/plugins/overview)。
 - 外掛 Skill 帶前綴,不會與 ~/.claude/skills 的同名 Skill 衝突(skills.md)。
@@ -69,7 +69,7 @@
 失效條件:Projects 結束公開測試,或官方文件更新。
 
 - 確認 Pro 方案有沒有 Projects:打開 claude.ai/code/projects/browse,看到 New project 或 New 按鈕就是有;顯示 Page not found 代表可能還沒開放(claude-projects.md)。
-- 執行緒使用專案設定裡選的雲端環境,沒選之前用預設環境(claude-projects.md、cloud-environments.md)。全域規則靠啟動腳本寫入(cloud-environments.md),所以要選有那個腳本的環境。
+- 執行緒使用專案設定裡選的雲端環境,沒選之前用預設環境(claude-projects.md、cloud-environments.md)。全域規則改由 `flow` 外掛帶入後,不用再選有啟動腳本的環境;外掛的 Hook 在執行緒有沒有作用還沒測過。
 - 專案的指示、repo、環境改了之後,只對新的執行緒有效,已在執行的不受影響(claude-projects.md)。
 - 建立第一個專案後,如果沒有先傳訊息,Claude 會自己先跑一輪,會用到額度(claude-projects.md)。
 

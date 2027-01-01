@@ -49,13 +49,15 @@ for (const [name, personal] of [
   ["同一份", rules],
   ["Windows 換行", rules.replaceAll("\n", "\r\n")],
   ["啟動腳本內嵌的版本", `<!-- flow 0.5.0 內嵌版本 -->\n${rules}\n`],
-  ["同一份,後面還有自己加的內容", `${rules}\n\n## 我的補充\n- 範例\n`],
 ]) {
   test(`個人規則是${name}時不重複帶入`, () => assert.equal(run({ personal }), ""));
 }
 
 for (const [name, personal] of [
   ["舊版", rules.replace("大量刪除", "刪除")],
+  ["舊版,新版刪掉了最後一條", `${rules}\n- 已經刪掉的規則\n`],
+  ["舊版,新版刪掉了開頭", `# 舊標題\n\n${rules}`],
+  ["同一份,但整份包在註解裡", `<!--\n${rules}\n-->`],
   ["只有一半", rules.slice(0, rules.length / 2)],
   ["別的內容", "# 其他規則\n"],
   ["空的", ""],
@@ -79,11 +81,11 @@ for (const [name, options] of [
   });
 }
 
-// 接續與分支的對話已經有規則,不重複帶入;官方的 Explore、Plan 等子代理本來就不讀個人規則
-test("帶入規則的時機", () => {
-  const matches = (event, value) => hooks[event].some(({ matcher }) => new RegExp(`^(?:${matcher})`).test(value));
-  for (const source of ["startup", "clear", "compact"]) assert.ok(matches("SessionStart", source), source);
-  for (const source of ["resume", "fork"]) assert.ok(!matches("SessionStart", source), source);
-  for (const type of ["general-purpose", "claude", "my-agent", "Planner"]) assert.ok(matches("SubagentStart", type), type);
-  for (const type of ["Explore", "Plan", "web-fetch", "fork"]) assert.ok(!matches("SubagentStart", type), type);
+// 開始、接續、分支、清除、壓縮都要帶入:官方沒有寫明雲端的新對話算哪一種,而接續時 Claude Code 只會留一份。
+// 官方的 Explore、Plan 等子代理本來就不讀個人規則。
+test("Hook 的比對條件", () => {
+  assert.ok(hooks.SessionStart.some(({ matcher }) => matcher === undefined));
+  const matches = (type) => hooks.SubagentStart.some(({ matcher }) => new RegExp(matcher).test(type));
+  for (const type of ["general-purpose", "claude", "my-agent", "Planner"]) assert.ok(matches(type), type);
+  for (const type of ["Explore", "Plan", "web-fetch", "fork"]) assert.ok(!matches(type), type);
 });

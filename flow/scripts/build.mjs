@@ -32,7 +32,9 @@ for (const [, plugin, role] of rules.matchAll(/`([a-z-]+):([a-z-]+)`/g)) {
 }
 
 // Hook:指到的檔案存在,而且把關失敗時會擋下
-for (const [event, groups] of Object.entries(JSON.parse(read("hooks/hooks.json")).hooks)) {
+const events = JSON.parse(read("hooks/hooks.json")).hooks;
+if (!events.PreToolUse?.length) problems.push("hooks.json 沒有把關用的 PreToolUse");
+for (const [event, groups] of Object.entries(events)) {
   for (const hook of groups.flatMap((group) => group.hooks)) {
     const script = hook.args[0].replace("${CLAUDE_PLUGIN_ROOT}/", "");
     if (!existsSync(join(root, script))) problems.push(`Hook 指到不存在的檔案 ${script}`);

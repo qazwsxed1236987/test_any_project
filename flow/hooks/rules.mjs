@@ -4,8 +4,8 @@ import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
-// 換行格式不同,仍算同一份規則
-const clean = (text) => text.replaceAll("\r\n", "\n").trim();
+// 只有換行格式,或啟動腳本加的版本註解不同時,仍算同一份規則
+const clean = (text) => text.replaceAll("\r\n", "\n").replace(/^<!-- flow .* 內嵌版本 -->\n/, "").trim();
 
 // Claude 自己會讀的個人規則。沒有或讀不到就當作空的,照常帶入
 function personal() {
@@ -22,8 +22,8 @@ try {
   hookEventName = JSON.parse(readFileSync(0, "utf8")).hook_event_name;
   const rules = clean(readFileSync(new URL("../rules/global.md", import.meta.url), "utf8"));
   if (!rules) throw new Error("規則檔是空的");
-  // 已經有同一份就不重複帶入
-  if (!clean(personal()).includes(rules)) {
+  // 要完全相同才算已經有同一份。只看有沒有包含的話,新版刪掉的規則會繼續生效
+  if (clean(personal()) !== rules) {
     additionalContext = `以下是使用者的全域規則,由 flow 外掛帶入,效力和 ~/.claude/CLAUDE.md 相同。兩邊內容不同時,以這裡為準。\n\n${rules}`;
   }
 } catch (error) {
