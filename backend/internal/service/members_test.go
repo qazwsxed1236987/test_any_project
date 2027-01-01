@@ -159,17 +159,36 @@ func TestSearchMembers(t *testing.T) {
 		{"沒有這個人", []string{}},
 	}
 	for _, tt := range tests {
-		members, err := f.svc.Members(t.Context(), tt.keyword)
+		list, err := f.svc.Members(t.Context(), tt.keyword)
 		if err != nil {
 			t.Fatal(err)
 		}
+		if list.Total != len(tt.want) {
+			t.Errorf("搜尋 %q 共 %d 位,預期 %d", tt.keyword, list.Total, len(tt.want))
+		}
 		got := []string{}
-		for _, m := range members {
+		for _, m := range list.Members {
 			got = append(got, m.Name)
 		}
 		if fmt.Sprint(got) != fmt.Sprint(tt.want) {
 			t.Errorf("搜尋 %q = %v,預期 %v", tt.keyword, got, tt.want)
 		}
+	}
+}
+
+// 人數很多時只列出最新加入的一部分,但總人數要正確。
+func TestMemberListLimit(t *testing.T) {
+	f := newFixture(t)
+	for n := range 55 {
+		// 每次用不同的帳號加入,才不會碰到次數上限
+		_, err := f.svc.JoinMember(t.Context(), int64(n), service.MemberInput{Phone: fmt.Sprintf("09000000%02d", n), Name: fmt.Sprint("會員", n)})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	list, err := f.svc.Members(t.Context(), "")
+	if err != nil || len(list.Members) != 50 || list.Total != 55 || list.Members[0].Name != "會員54" {
+		t.Errorf("列出 %d 位、共 %d 位,%v,預期列出最新的 50 位、共 55 位", len(list.Members), list.Total, err)
 	}
 }
 

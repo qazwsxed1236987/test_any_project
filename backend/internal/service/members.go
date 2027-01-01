@@ -10,7 +10,7 @@ import (
 )
 
 const (
-	memberListLimit = 50  // 名單一次最多列幾位,再多就請店長用搜尋縮小範圍
+	memberListLimit = 50  // 名單一次最多列幾位,再多就用搜尋縮小範圍
 	pointEntryLimit = 100 // 一位會員最多列出最近幾筆點數紀錄
 
 	// 同一個帳號查會員的次數上限。尖峰時段用不完,但足以擋下「一個號碼一個號碼試」把名單湊出來。
@@ -20,8 +20,8 @@ const (
 
 // MemberRepository 是會員、點數紀錄與集點方案的資料存取能力。
 type MemberRepository interface {
-	// SearchMembers 用手機號碼或稱呼的一部分找會員,新加入的在前;空字串代表不限。
-	SearchMembers(ctx context.Context, keyword string, limit int) ([]domain.Member, error)
+	// SearchMembers 用手機號碼或稱呼的一部分找會員,新加入的在前,最多列出 limit 位;空字串代表不限條件。
+	SearchMembers(ctx context.Context, keyword string, limit int) (domain.MemberList, error)
 	MemberSummary(ctx context.Context) (domain.MemberSummary, error)
 	GetMember(ctx context.Context, id int64) (domain.Member, error)
 	GetMemberByPhone(ctx context.Context, phone string) (domain.Member, error)
@@ -84,8 +84,14 @@ func (s *Service) JoinMember(ctx context.Context, actorID int64, in MemberInput)
 }
 
 // Members 回傳會員名單,可以用手機號碼或稱呼的一部分搜尋。
-func (s *Service) Members(ctx context.Context, keyword string) ([]domain.Member, error) {
-	return s.store.SearchMembers(ctx, strings.TrimSpace(keyword), memberListLimit)
+func (s *Service) Members(ctx context.Context, keyword string) (domain.MemberList, error) {
+	var list domain.MemberList
+	// 名單和總人數是兩次查詢,放在同一個交易才對得起來。
+	err := s.store.InTx(ctx, func(repo Repository) (err error) {
+		list, err = repo.SearchMembers(ctx, strings.TrimSpace(keyword), memberListLimit)
+		return err
+	})
+	return list, err
 }
 
 // MemberSummary 回傳會員人數與還沒用掉的總點數。

@@ -24,16 +24,24 @@ func scanMember(s scanner) (domain.Member, error) {
 	return m, err
 }
 
-// SearchMembers 用手機號碼或稱呼的一部分找會員。
-//
 // 用 instr 而不是 LIKE:LIKE 會把輸入的 % 和 _ 當成萬用字元。
-// keyword 是空字串時 instr 回 1,所以會列出全部。
-func (q *queries) SearchMembers(ctx context.Context, keyword string, limit int) ([]domain.Member, error) {
-	list, err := collect(ctx, q.db, scanMember, memberSelect+`
-		WHERE instr(m.phone, ?) > 0 OR instr(lower(m.name), lower(?)) > 0
-		ORDER BY m.id DESC LIMIT ?`,
-		domain.NormalizePhone(keyword), keyword, limit)
-	return list, translate(err, "會員")
+// 找空字串時 instr 回 1,所以會符合全部會員。
+const memberMatches = ` WHERE instr(m.phone, ?) > 0 OR instr(lower(m.name), lower(?)) > 0`
+
+// SearchMembers 用手機號碼或稱呼的一部分找會員。
+func (q *queries) SearchMembers(ctx context.Context, keyword string, limit int) (domain.MemberList, error) {
+	var (
+		list  domain.MemberList
+		phone = domain.NormalizePhone(keyword)
+		err   error
+	)
+	list.Members, err = collect(ctx, q.db, scanMember,
+		memberSelect+memberMatches+` ORDER BY m.id DESC LIMIT ?`, phone, keyword, limit)
+	if err != nil {
+		return list, translate(err, "會員")
+	}
+	err = q.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM members m`+memberMatches, phone, keyword).Scan(&list.Total)
+	return list, translate(err, "會員人數")
 }
 
 // MemberSummary 回傳會員人數與還沒用掉的總點數。

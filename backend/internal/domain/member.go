@@ -55,6 +55,12 @@ func (m *Member) Validate() error {
 	return nil
 }
 
+// MemberList 是搜尋會員的結果。人數多時只列出一部分,Total 是符合條件的總人數。
+type MemberList struct {
+	Members []Member `json:"members"`
+	Total   int      `json:"total"`
+}
+
 // MemberSummary 是全部會員的總計,店長改集點方案前用來估算影響。
 type MemberSummary struct {
 	Members int `json:"members"`
