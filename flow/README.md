@@ -34,6 +34,8 @@ PR → 通知 → 核准規則 ─┬─ 低風險 → 併進最新的 main 並�
 
 ### 設定
 
+這是 snack-pos 的設定。其他專案還要先放進 GitHub 流程和核准程式,做法等處理[缺口 3](docs/plan.md#2-驗收結果) 時再定。
+
 1. 用 `claude setup-token` 產生權杖。
 2. 在 GitHub 的 Settings → Environments 建立 `auto-merge`,Deployment branches 只允許 `main`,把權杖存成裡面的 secret `CLAUDE_CODE_OAUTH_TOKEN`。
 3. 為 `main` 設定分支保護,要求經由 PR 修改,核准數設為 0。要求核准的話,自動合併會被 GitHub 拒絕。
