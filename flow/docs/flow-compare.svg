@@ -1,0 +1,161 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 1434" width="640" height="1434" role="img" aria-labelledby="title desc">
+  <title id="title">預計與完工後的比對(2027-01-01)</title>
+  <desc id="desc">完工後的流程，和預計用同一個版面。三個缺口：全域規則、總管、自動合併。五項是使用者後來的決定，三項還沒測過，其餘照預計。</desc>
+  <!-- 底色不透明,放在深色或淺色背景都看得清楚 -->
+  <style>
+    text { font-family: "PingFang TC", "Microsoft JhengHei", "Noto Sans TC", "Noto Sans CJK TC", sans-serif; font-size: 14px; fill: #12272f; }
+    .h { font-size: 19px; font-weight: 700; }
+    .t { font-size: 16px; font-weight: 700; }
+    .s { font-size: 13px; fill: #42595f; }
+    .mid { text-anchor: middle; }
+    .b { font-weight: 700; fill: #12272f; }
+    .on { fill: #fff; }
+    .line { fill: none; stroke: #3b5863; stroke-width: 2.2; marker-end: url(#arrow); }
+    .head { fill: #3b5863; }
+    .lane-ai { fill: #e3eef1; }
+    .lane-you { fill: #fbe6da; }
+    .stage, .base { fill: none; stroke: #4b8494; stroke-width: 1.5; }
+    .box { fill: #fff; stroke: #4b8494; stroke-width: 1.5; }
+    .tint { fill: #cfe3e8; stroke: #4b8494; stroke-width: 1.5; }
+    .deep { fill: #13505f; }
+    .nod { fill: #b5461e; }
+    .calm { fill: none; stroke: #b5461e; stroke-width: 1.5; }
+    .gap { fill: #ffd447; stroke: #7a5600; stroke-width: 2; }
+    .dec { fill: #d9d6ff; stroke: #5146b8; stroke-width: 2; }
+    .test { fill: #fff; stroke: #3b5863; stroke-width: 2; stroke-dasharray: 6 5; }
+    .num { stroke: #12272f; stroke-width: 1.5; stroke-dasharray: none; }
+  </style>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path class="head" d="M0 0 10 5 0 10z"/></marker>
+  </defs>
+  <rect x="1" y="1" width="638" height="1432" rx="16" fill="#fff" stroke="#b9c6cb" stroke-width="2"/>
+<rect class="box" x="28" y="17" width="22" height="16" rx="4"/><text x="58" y="30">照預計</text>
+<rect class="gap" x="122" y="17" width="22" height="16" rx="4"/><text x="152" y="30">缺口</text>
+<rect class="dec" x="200" y="17" width="22" height="16" rx="4"/><text x="230" y="30">使用者後來的決定</text>
+<rect class="test" x="362" y="17" width="22" height="16" rx="4"/><text x="392" y="30">還沒測過</text>
+<g transform="translate(0 36)">
+<rect class="lane-ai" x="14" y="14" width="416" height="1084" rx="12"/>
+<rect class="lane-you" x="486" y="14" width="140" height="1084" rx="12"/>
+<text class="h mid" x="222" y="42">AI 團隊</text>
+<text class="h mid" x="556" y="42">使用者</text>
+<rect class="test" x="492" y="58" width="128" height="82" rx="9"/>
+<text class="t mid" x="556" y="81">說想要的結果</text>
+<text class="mid" x="556" y="104">手機、網頁、App</text>
+<text class="s mid b" x="556" y="127">關機還沒試過</text>
+<circle class="num test" cx="619" cy="55" r="12.5"/><text class="t mid ink" x="619" y="60.5">9</text>
+<rect class="gap" x="28" y="58" width="388" height="82" rx="9"/>
+<text class="h ink" x="42" y="81">總管：唯一的窗口</text>
+<text class="ink" x="42" y="104">在雲端的 Projects 分派、追蹤、彙整</text>
+<text class="s ink b" x="42" y="127">缺口：現在是電腦上的對話在當總管</text>
+<circle class="num gap" cx="396" cy="78" r="12.5"/><text class="t mid ink" x="396" y="83.5">2</text>
+<path class="line" d="M492 99H419"/>
+<text class="mid" x="455" y="90">任務</text>
+<path class="line" d="M252 140V181"/>
+<text x="263" y="167">大任務</text>
+<path class="line" d="M62 140V303"/>
+<rect class="lane-ai" x="34" y="196" width="58" height="50"/>
+<text class="mid" x="63" y="217">小修改</text>
+<text class="mid" x="63" y="237">直接做</text>
+<rect class="test" x="104" y="184" width="312" height="78" rx="9"/>
+<text class="h" x="118" y="206">1 構想</text>
+<text x="118" y="228">整理需求、拆成小工作、交一頁任務單</text>
+<text class="s b" x="118" y="250">沒提醒時會不會先交，還沒測過</text>
+<circle class="num test" cx="396" cy="204" r="12.5"/><text class="t mid ink" x="396" y="209.5">10</text>
+<rect class="nod" x="492" y="184" width="128" height="78" rx="9"/>
+<text class="t mid on" x="556" y="206">核准一次</text>
+<text class="mid on" x="556" y="228">問題一次答完</text>
+<text class="s mid on" x="556" y="250">照預計</text>
+<path class="line" d="M416 223H489"/>
+<text class="mid" x="454" y="214">任務單</text>
+<path class="line" d="M252 262V303"/>
+<text x="263" y="289">核准後才動工</text>
+<rect class="stage" x="28" y="306" width="388" height="354" rx="10"/>
+<text class="h" x="44" y="335">2 建造</text>
+<rect class="box" x="42" y="348" width="360" height="62" rx="9"/>
+<text class="t" x="56" y="367">雲端同時動工</text>
+<text x="56" y="384">自動模式，互不影響的工作一起做</text>
+<text class="s" x="56" y="401">照預計：14 個 PR 有 10 個在雲端做</text>
+<path class="line" d="M222 410V425"/>
+<rect class="box" x="42" y="428" width="360" height="62" rx="9"/>
+<text class="t" x="56" y="447">自己驗證</text>
+<text x="56" y="464">真的啟動產品，再試著弄壞它</text>
+<text class="s" x="56" y="481">照預計：每次都真的點一份餐</text>
+<path class="line" d="M222 490V505"/>
+<rect class="box" x="42" y="508" width="360" height="62" rx="9"/>
+<text class="t" x="56" y="527">別人獨立審查</text>
+<text x="56" y="544">寫的人不能審自己</text>
+<text class="s" x="56" y="561">照預計：沒通過就退回修正</text>
+<rect class="dec" x="42" y="584" width="360" height="62" rx="9"/>
+<text class="t ink" x="56" y="603">全程把關</text>
+<text class="ink" x="56" y="620">危險指令由程式擋下，不靠 AI 自律</text>
+<text class="s ink b" x="56" y="637">使用者的決定：少問，要問先說用意</text>
+<circle class="num dec" cx="382" cy="604" r="12.5"/><text class="t mid ink" x="382" y="609.5">5</text>
+<rect class="test" x="492" y="348" width="128" height="222" rx="9"/>
+<text class="t mid" x="556" y="439">不打擾</text>
+<text class="s mid b" x="556" y="464">曾跳出 4 次詢問</text>
+<text class="s mid b" x="556" y="489">已修，還沒再試</text>
+<circle class="num test" cx="619" cy="345" r="12.5"/><text class="t mid ink" x="619" y="350.5">11</text>
+<path class="line" d="M222 660V701"/>
+<text x="233" y="687">通過驗證的 PR</text>
+<rect class="stage" x="28" y="704" width="388" height="274" rx="10"/>
+<text class="h" x="44" y="733">3 營運</text>
+<rect class="gap" x="42" y="746" width="360" height="62" rx="9"/>
+<text class="t ink" x="56" y="765">低風險自動合併</text>
+<text class="ink" x="56" y="782">高風險的停下來等使用者</text>
+<text class="s ink b" x="56" y="799">缺口：只有 snack-pos 會自動合併</text>
+<circle class="num gap" cx="382" cy="766" r="12.5"/><text class="t mid ink" x="382" y="771.5">3</text>
+<rect class="nod" x="492" y="738" width="128" height="78" rx="9"/>
+<text class="t mid on" x="556" y="760">高風險才點頭</text>
+<text class="mid on" x="556" y="782">部署、付費等</text>
+<text class="s mid on b" x="556" y="804">加上大量刪除</text>
+<circle class="num dec" cx="619" cy="735" r="12.5"/><text class="t mid ink" x="619" y="740.5">4</text>
+<path class="line" d="M402 777H489"/>
+<text class="mid" x="454" y="768">高風險</text>
+<path class="line" d="M222 808V823"/>
+<rect class="box" x="42" y="826" width="360" height="62" rx="9"/>
+<text class="t" x="56" y="845">合併後再驗證一次</text>
+<text x="56" y="862">壞掉就接著修好</text>
+<text class="s" x="56" y="879">照預計：每次合併後都會重跑</text>
+<rect class="dec" x="42" y="902" width="173" height="62" rx="9"/>
+<text class="t ink" x="56" y="921">每週維護</text>
+<text class="ink" x="56" y="938">排程固定執行</text>
+<text class="s ink b" x="56" y="955">使用者決定先不建立</text>
+<circle class="num dec" cx="195" cy="922" r="12.5"/><text class="t mid ink" x="195" y="927.5">6</text>
+<rect class="box" x="229" y="902" width="173" height="62" rx="9"/>
+<text class="t" x="243" y="921">優化到達標</text>
+<text x="243" y="938">驗證縮到 60 秒內</text>
+<text class="s" x="243" y="955">縮到 61 秒，差 1 秒</text>
+<path class="line" d="M222 978V1017"/>
+<rect class="deep" x="28" y="1020" width="388" height="62" rx="9"/>
+<text class="t mid on" x="222" y="1039">可用的版本</text>
+<text class="mid on" x="222" y="1056">計畫外的問題先回報，由使用者決定</text>
+<text class="s mid on" x="222" y="1073">照預計</text>
+<rect class="box" x="492" y="1012" width="128" height="78" rx="9"/>
+<text class="t mid" x="556" y="1034">收到回報</text>
+<text class="mid" x="556" y="1056">五行，複雜時附圖</text>
+<text class="s mid" x="556" y="1078">照預計</text>
+<path class="line" d="M416 1051H489"/>
+<text class="mid" x="454" y="1042">回報</text>
+<rect class="base" x="14" y="1112" width="612" height="264" rx="12"/>
+<text class="h" x="28" y="1141">所有專案共用的底層</text>
+<rect class="gap" x="28" y="1154" width="584" height="62" rx="9"/>
+<text class="t ink" x="42" y="1173">全域規則</text>
+<text class="ink" x="42" y="1190">雲端和電腦都讀最新的同一份，所有專案適用</text>
+<text class="s ink b" x="42" y="1207">缺口：電腦已生效；雲端要選對環境才讀得到</text>
+<circle class="num gap" cx="592" cy="1174" r="12.5"/><text class="t mid ink" x="592" y="1179.5">1</text>
+<rect class="box" x="28" y="1228" width="285" height="62" rx="9"/>
+<text class="t" x="42" y="1247">原則文件</text>
+<text x="42" y="1264">產品、畫面、安全三份</text>
+<text class="s" x="42" y="1281">照預計</text>
+<rect class="dec" x="327" y="1228" width="285" height="62" rx="9"/>
+<text class="t ink" x="341" y="1247">常用工具</text>
+<text class="ink" x="341" y="1264">接上平常用的服務</text>
+<text class="s ink b" x="341" y="1281">使用者決定只接 GitHub</text>
+<circle class="num dec" cx="592" cy="1248" r="12.5"/><text class="t mid ink" x="592" y="1253.5">7</text>
+<rect class="dec" x="28" y="1302" width="584" height="62" rx="9"/>
+<text class="t ink" x="42" y="1321">沒接 GitHub 的檔案</text>
+<text class="ink" x="42" y="1338">先備份再改，附上還原方法，不開 PR</text>
+<text class="s ink b" x="42" y="1355">使用者的決定：原本沒有這一項</text>
+<circle class="num dec" cx="592" cy="1322" r="12.5"/><text class="t mid ink" x="592" y="1327.5">8</text>
+</g>
+</svg>
