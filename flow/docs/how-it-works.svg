@@ -1,82 +1,124 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 676" width="640" height="676" role="img" aria-labelledby="title desc">
-  <title id="title">AI 團隊的運作方式</title>
-  <desc id="desc">使用者只和總管說話。大任務先構想,交一頁任務單給使用者核准一次,核准後才建造;小修改跳過構想,直接建造。建造時不打擾使用者,完成後交出通過驗證的 PR。營運時只有高風險才請使用者點頭,最後交出可用的版本。</desc>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 1126" width="480" height="1126" role="img" aria-labelledby="title desc">
+  <title id="title">AI 團隊的運作方式(定案)</title>
+  <desc id="desc">定案的流程:使用者只有兩個動作,核准任務單,以及碰到高風險時點頭,最常見的是按合併。雲端對話就是總管,負責交任務單、建造、開 PR、驗收與回報。GitHub 負責自動驗證,沒改到名單內檔案的 PR 會自動合併。</desc>
   <!-- 底色不透明,放在深色或淺色背景都看得清楚 -->
   <style>
-    text { font-family: "PingFang TC", "Microsoft JhengHei", "Noto Sans TC", "Noto Sans CJK TC", sans-serif; font-size: 17px; fill: #17303a; }
-    .lane { font-size: 18px; font-weight: 700; }
-    .name { font-size: 22px; font-weight: 700; }
-    .nod { font-size: 18px; font-weight: 700; }
+    text { font-family: "PingFang TC", "Microsoft JhengHei", "Noto Sans TC", "Noto Sans CJK TC", sans-serif; font-size: 13px; fill: #12272f; }
+    .h { font-size: 17px; font-weight: 700; }
+    .t { font-size: 16px; font-weight: 700; }
+    .d, .l { fill: #42595f; }
     .mid { text-anchor: middle; }
-    .light { fill: #fff; }
-    .line { fill: none; stroke: #3b5863; stroke-width: 2.5; marker-end: url(#arrow); }
-    .stage { fill: #fff; stroke: #4b8494; stroke-width: 1.5; }
+    .on { fill: #fff; }
+    .ink { fill: #12272f; }
+    .line { fill: none; stroke: #3b5863; stroke-width: 2; }
+    .head { fill: #3b5863; }
+    .lane-you { fill: #fbe6da; }
+    .lane-ai { fill: #e3eef1; }
+    .lane-gh { fill: #eceef0; }
+    .stage, .base { fill: none; stroke: #4b8494; stroke-width: 1.5; }
+    .box { fill: #fff; stroke: #4b8494; stroke-width: 1.5; }
+    .tint { fill: #cfe3e8; stroke: #4b8494; stroke-width: 1.5; }
+    .deep { fill: #13505f; }
+    .nod { fill: #b5461e; }
+    .calm { fill: none; stroke: #b5461e; stroke-width: 1.5; }
+    .gap { fill: #ffd447; stroke: #7a5600; stroke-width: 1.5; }
   </style>
-  <defs>
-    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
-      <path d="M0 0 10 5 0 10z" fill="#3b5863"/>
-    </marker>
-  </defs>
-
-  <rect x="1" y="1" width="638" height="674" rx="16" fill="#fff" stroke="#b9c6cb" stroke-width="2"/>
-  <rect x="14" y="14" width="406" height="648" rx="12" fill="#e6f0f3"/>
-  <rect x="476" y="14" width="150" height="648" rx="12" fill="#fbe9df"/>
-  <text class="lane mid" x="217" y="44">AI 團隊</text>
-  <text class="lane mid" x="551" y="44">使用者</text>
-
-  <!-- 總管 -->
-  <rect x="28" y="60" width="378" height="84" rx="10" fill="#13505f"/>
-  <text class="name light mid" x="217" y="95">總管：唯一的窗口</text>
-  <text class="light mid" x="217" y="125">分派工作、追蹤進度、彙整回報</text>
-  <rect x="487" y="60" width="128" height="84" rx="10" fill="#fff" stroke="#b5461e" stroke-width="1.5"/>
-  <text class="mid" x="551" y="96">最高決策者</text>
-  <text class="mid" x="551" y="122">只和總管說話</text>
-  <path class="line" d="M487 90H408"/>
-  <text class="mid" x="447" y="82">任務</text>
-  <path class="line" d="M406 118H485"/>
-  <text class="mid" x="447" y="139">回報</text>
-
-  <!-- 小修改跳過構想 -->
-  <path class="line" d="M64 144V336"/>
-  <rect x="34" y="214" width="60" height="52" fill="#e6f0f3"/>
-  <text class="mid" x="64" y="235">小修改</text>
-  <text class="mid" x="64" y="258">直接做</text>
-
-  <!-- 1 構想 -->
-  <path class="line" d="M252 144V194"/>
-  <text x="264" y="177">大任務</text>
-  <rect class="stage" x="108" y="196" width="298" height="90" rx="10"/>
-  <text class="name" x="124" y="226">1 構想</text>
-  <text x="124" y="252">整理需求、拆成小工作、</text>
-  <text x="124" y="274">列出要決定的事</text>
-  <path class="line" d="M406 241H485"/>
-  <text class="mid" x="447" y="232">任務單</text>
-  <rect x="487" y="196" width="128" height="90" rx="10" fill="#b5461e"/>
-  <text class="nod light mid" x="551" y="235">核准一次</text>
-  <text class="light mid" x="551" y="262">問題一次答完</text>
-
-  <!-- 2 建造 -->
-  <path class="line" d="M252 286V336"/>
-  <text x="264" y="319">核准後才動工</text>
-  <rect class="stage" x="28" y="338" width="378" height="90" rx="10"/>
-  <text class="name" x="44" y="368">2 建造</text>
-  <text x="44" y="394">分工、平行開發、自己驗證，</text>
-  <text x="44" y="416">再由別人獨立審查</text>
-  <rect x="487" y="338" width="128" height="90" rx="10" fill="none" stroke="#b5461e" stroke-width="1.5" stroke-dasharray="5 5"/>
-  <text class="mid" x="551" y="389">不打擾</text>
-
-  <!-- 3 營運 -->
-  <path class="line" d="M252 428V478"/>
-  <text x="264" y="461">通過驗證的 PR</text>
-  <rect class="stage" x="28" y="480" width="378" height="90" rx="10"/>
-  <text class="name" x="44" y="519">3 營運</text>
-  <text x="44" y="547">合併、發現問題就處理、每週維護</text>
-  <path class="line" d="M406 525H485"/>
-  <text class="mid" x="447" y="516">高風險</text>
-  <rect x="487" y="480" width="128" height="90" rx="10" fill="#b5461e"/>
-  <text class="nod light mid" x="551" y="519">高風險才點頭</text>
-  <text class="light mid" x="551" y="546">部署、付費等</text>
-
-  <path class="line" d="M252 570V608"/>
-  <text class="name mid" x="252" y="638">可用的版本</text>
+  <defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path class="head" d="M0 0 10 5 0 10z"/></marker></defs>
+  <rect x="1" y="1" width="478" height="1124" rx="14" fill="#fff" stroke="#b9c6cb" stroke-width="2"/>
+<rect class="lane-you" x="8" y="8" width="128" height="898" rx="12"/>
+<rect class="lane-ai" x="162" y="8" width="156" height="898" rx="12"/>
+<rect class="lane-gh" x="344" y="8" width="128" height="898" rx="12"/>
+<text class="h mid" x="72" y="35">使用者</text>
+<text class="h mid" x="240" y="35">雲端對話</text>
+<text class="h mid" x="408" y="35">GitHub</text>
+<rect class="box" x="14" y="50" width="116" height="62" rx="8"/>
+<text class="t mid" x="72" y="76">說想要的結果</text>
+<text class="d mid" x="72" y="96">手機、網頁、App</text>
+<path class="line" d="M130 81H165" marker-end="url(#arrow)"/>
+<text class="l mid" x="146" y="73">任務</text>
+<rect class="deep" x="168" y="50" width="144" height="62" rx="8"/>
+<text class="t mid on" x="240" y="76">總管</text>
+<text class="d mid on" x="240" y="96">這個對話負責到底</text>
+<path class="line" d="M240 112V147" marker-end="url(#arrow)"/>
+<text class="l" x="248" y="134">大任務</text>
+<rect class="box" x="168" y="150" width="144" height="62" rx="8"/>
+<text class="t mid" x="240" y="176">1 交任務單</text>
+<text class="d mid" x="240" y="196">小修改跳過這步</text>
+<path class="line" d="M168 181H133" marker-end="url(#arrow)"/>
+<rect class="nod" x="14" y="150" width="116" height="62" rx="8"/>
+<text class="t mid on" x="72" y="176">① 核准一次</text>
+<text class="d mid on" x="72" y="196">問題一次答完</text>
+<path class="line" d="M72 212V256H163" marker-end="url(#arrow)"/>
+<text class="l mid" x="117" y="248">核准後動工</text>
+<rect class="stage" x="166" y="236" width="148" height="300" rx="10"/>
+<text class="t" x="178" y="261">2 建造</text>
+<rect class="box" x="174" y="274" width="132" height="50" rx="8"/>
+<text class="t mid" x="240" y="294">同時動工</text>
+<text class="d mid" x="240" y="314">互不影響的一起做</text>
+<rect class="box" x="174" y="338" width="132" height="50" rx="8"/>
+<text class="t mid" x="240" y="358">自己驗證</text>
+<text class="d mid" x="240" y="378">真的啟動並弄壞它</text>
+<path class="line" d="M240 324V336" marker-end="url(#arrow)"/>
+<rect class="box" x="174" y="402" width="132" height="50" rx="8"/>
+<text class="t mid" x="240" y="422">別人審查</text>
+<text class="d mid" x="240" y="442">寫的人不審自己</text>
+<path class="line" d="M240 388V400" marker-end="url(#arrow)"/>
+<rect class="box" x="174" y="466" width="132" height="50" rx="8"/>
+<text class="t mid" x="240" y="486">開 PR</text>
+<text class="d mid" x="240" y="506">修到可以合併</text>
+<path class="line" d="M240 452V464" marker-end="url(#arrow)"/>
+<rect class="calm" x="14" y="292" width="116" height="206" rx="8"/>
+<text class="t mid" x="72" y="380">不打擾</text>
+<text class="d mid" x="72" y="400">不用看步驟</text>
+<text class="d mid" x="72" y="420">也不用轉達進度</text>
+<path class="line" d="M306 491H347" marker-end="url(#arrow)"/>
+<text class="l mid" x="333" y="483">PR</text>
+<rect class="box" x="350" y="466" width="116" height="50" rx="8"/>
+<text class="t mid" x="408" y="486">自動驗證</text>
+<text class="d mid" x="408" y="506">每個 PR 都跑</text>
+<path class="line" d="M408 516V555" marker-end="url(#arrow)"/>
+<rect class="tint" x="350" y="558" width="116" height="54" rx="8"/>
+<text class="t mid" x="408" y="580">要人點頭嗎？</text>
+<text class="d mid" x="408" y="600">看改到哪些檔案</text>
+<path class="line" d="M350 585H133" marker-end="url(#arrow)"/>
+<text class="l mid" x="240" y="577">要：改到名單內的檔案</text>
+<rect class="nod" x="14" y="554" width="116" height="62" rx="8"/>
+<text class="t mid on" x="72" y="580">② 按合併</text>
+<text class="d mid on" x="72" y="600">資料庫、權限等</text>
+<path class="line" d="M408 612V651" marker-end="url(#arrow)"/>
+<text class="l" x="416" y="636">不用</text>
+<rect class="box" x="350" y="654" width="116" height="50" rx="8"/>
+<text class="t mid" x="408" y="674">自動合併</text>
+<text class="d mid" x="408" y="694">Claude 再審一次</text>
+<path class="line" d="M408 704V743" marker-end="url(#arrow)"/>
+<rect class="box" x="350" y="746" width="116" height="50" rx="8"/>
+<text class="t mid" x="408" y="766">再驗證一次</text>
+<text class="d mid" x="408" y="786">壞了由總管修</text>
+<path class="line" d="M72 616V771H347" marker-end="url(#arrow)"/>
+<text class="l mid" x="240" y="763">合併後</text>
+<path class="line" d="M408 796V857H315" marker-end="url(#arrow)"/>
+<text class="l mid" x="338" y="849">通過</text>
+<rect class="deep" x="168" y="826" width="144" height="62" rx="8"/>
+<text class="t mid on" x="240" y="852">3 驗收並回報</text>
+<text class="d mid on" x="240" y="872">逐條對照任務單</text>
+<path class="line" d="M168 857H133" marker-end="url(#arrow)"/>
+<rect class="box" x="14" y="826" width="116" height="62" rx="8"/>
+<text class="t mid" x="72" y="852">收到結果</text>
+<text class="d mid" x="72" y="872">五行說完</text>
+<rect class="base" x="8" y="922" width="464" height="196" rx="12"/>
+<rect class="box" x="16" y="930" width="220" height="52" rx="8"/>
+<text class="t" x="28" y="951">全域規則</text>
+<text class="d" x="28" y="971">外掛自動帶入，不用選環境</text>
+<rect class="box" x="244" y="930" width="220" height="52" rx="8"/>
+<text class="t" x="256" y="951">危險指令把關</text>
+<text class="d" x="256" y="971">由程式擋下，不靠自律</text>
+<rect class="box" x="16" y="990" width="220" height="52" rx="8"/>
+<text class="t" x="28" y="1011">其他高風險也先問</text>
+<text class="d" x="28" y="1031">部署、付費、大量刪除</text>
+<rect class="box" x="244" y="990" width="220" height="52" rx="8"/>
+<text class="t" x="256" y="1011">需要時才用電腦</text>
+<text class="d" x="256" y="1031">本機檔案、GPU、沒接 GitHub</text>
+<rect class="gap" x="16" y="1050" width="448" height="60" rx="8"/>
+<text class="t ink" x="28" y="1075">保留：其他專案的自動合併</text>
+<text class="d ink" x="28" y="1095">設定之前流程相同，只是每個 PR 都由使用者按合併</text>
 </svg>

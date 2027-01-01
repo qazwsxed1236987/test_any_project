@@ -20,6 +20,6 @@
 | Projects 的建立、環境選擇與設定生效時機 | https://code.claude.com/docs/en/claude-projects.md 、 https://code.claude.com/docs/en/cloud-environments.md | 2026-12-30 | Projects 結束公開測試或文件更新 | [cloud-facts.md](cloud-facts.md) |
 | Projects 實測:跨對話傳訊、執行緒載入的規則與外掛 | 本專案實測與使用者回報 | 2026-12-30 | Projects 結束公開測試或文件更新 | [cloud-facts.md](cloud-facts.md) |
 | GitHub Actions 快取的讀寫權限與主機速度 | https://github.blog/changelog/2026-06-26-read-only-actions-cache-for-untrusted-triggers/ 、 https://github.blog/changelog/2026-09-10-control-github-actions-cache-access-with-cache-mode (只看到搜尋摘要)與本專案實測 | 2026-12-31 | GitHub 調整預設值,或 actionlint 支援 `cache-mode` | [cloud-facts.md](cloud-facts.md) |
-| 外掛同步時間與雲端的權限詢問 | 本專案實測 | 2027-01-01 | 桌面 App 或外掛的同步方式改變 | [cloud-facts.md](cloud-facts.md) |
+| 外掛同步時間、雲端的權限詢問與對話之間的回報 | 本專案實測 | 2027-01-01 | 桌面 App 或外掛的同步方式改變 | [cloud-facts.md](cloud-facts.md) |
 | 店家收會員手機號碼的告知與刪除義務 | https://law.moj.gov.tw/LawClass/LawAll.aspx?PCode=I0050021 、 https://www.pdpc.gov.tw/News_Content/101/395/ (只看到搜尋摘要) | 2027-01-01 | 個資法修正條文開始施行 | [loyalty-facts.md](loyalty-facts.md) |
 | 餐飲業「1 點折 1 元」的實例 | https://www.bnext.com.tw/article/62056/kanpaiyakiniku-membership-point-data 、 https://udn.com/news/story/7270/9660062 (只看到搜尋摘要) | 2027-01-01 | 業者調整規則 | [loyalty-facts.md](loyalty-facts.md) |
