@@ -60,7 +60,8 @@ func TestMembersOverHTTP(t *testing.T) {
 		t.Fatalf("調整點數 %d %s", status, body)
 	}
 	status, body = call(t, server, "GET", "/api/members/1/points", "")
-	if status != 200 || !strings.Contains(body, `"username":"boss"`) || !strings.Contains(body, "補上次漏集") {
+	if status != 200 || !strings.Contains(body, `"username":"boss"`) || !strings.Contains(body, "補上次漏集") ||
+		!strings.HasPrefix(body, `{"member":{"id":1,`) || !strings.HasSuffix(strings.TrimSpace(body), `}],"total":1}`) {
 		t.Errorf("點數紀錄 %d %s", status, body)
 	}
 	// 欄位名稱是和前端的約定,改了畫面就會壞

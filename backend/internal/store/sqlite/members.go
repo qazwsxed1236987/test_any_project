@@ -148,6 +148,13 @@ func (q *queries) ListPointEntries(ctx context.Context, memberID int64, limit in
 	return list, translate(err, "點數紀錄")
 }
 
+// CountPointEntries 回傳某位會員的點數紀錄總筆數。
+func (q *queries) CountPointEntries(ctx context.Context, memberID int64) (int, error) {
+	var n int
+	err := q.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM point_entries WHERE member_id = ?`, memberID).Scan(&n)
+	return n, translate(err, "點數紀錄")
+}
+
 // GetLoyaltyRule 讀取集點方案。
 func (q *queries) GetLoyaltyRule(ctx context.Context) (domain.LoyaltyRule, error) {
 	var r domain.LoyaltyRule

@@ -7,6 +7,7 @@ import { money } from '../format.js'
 import UsersPanel from '../components/UsersPanel.vue'
 import BackupPanel from '../components/BackupPanel.vue'
 import LoyaltyPanel from '../components/LoyaltyPanel.vue'
+import MembersPanel from '../components/MembersPanel.vue'
 
 const tabs = { menu: '菜單', tables: '桌位', members: '會員', users: '帳號', backups: '備份' }
 const tab = ref('menu')
@@ -53,7 +54,10 @@ function saveTable() {
     <button v-for="(label, key) in tabs" :key="key" :class="{ selected: tab === key }" @click="tab = key">{{ label }}</button>
   </div>
 
-  <LoyaltyPanel v-if="tab === 'members'" />
+  <template v-if="tab === 'members'">
+    <LoyaltyPanel />
+    <MembersPanel />
+  </template>
   <UsersPanel v-if="tab === 'users'" />
   <BackupPanel v-if="tab === 'backups'" />
 

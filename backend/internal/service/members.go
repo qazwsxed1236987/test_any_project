@@ -31,8 +31,9 @@ type MemberRepository interface {
 	DeleteMember(ctx context.Context, id int64) error
 
 	AddPointEntry(ctx context.Context, entry domain.PointEntry) error
-	// ListPointEntries 回傳某位會員最近的點數紀錄,新的在前。
+	// ListPointEntries 回傳某位會員最近的點數紀錄,新的在前,最多 limit 筆。
 	ListPointEntries(ctx context.Context, memberID int64, limit int) ([]domain.PointEntry, error)
+	CountPointEntries(ctx context.Context, memberID int64) (int, error)
 
 	GetLoyaltyRule(ctx context.Context) (domain.LoyaltyRule, error)
 	UpdateLoyaltyRule(ctx context.Context, rule domain.LoyaltyRule) error
@@ -228,19 +229,24 @@ func (s *Service) DeleteMember(ctx context.Context, id int64) error {
 	return nil
 }
 
-// PointHistory 回傳某位會員最近的點數紀錄。
-func (s *Service) PointHistory(ctx context.Context, id int64) ([]domain.PointEntry, error) {
-	var entries []domain.PointEntry
-	err := s.store.InTx(ctx, func(repo Repository) error {
-		// 先確認會員存在,否則「沒有這位會員」和「沒有紀錄」看起來會一樣。
-		if _, err := repo.GetMember(ctx, id); err != nil {
+// PointHistory 回傳某位會員目前的資料與最近的點數紀錄。
+func (s *Service) PointHistory(ctx context.Context, id int64) (domain.PointHistory, error) {
+	var history domain.PointHistory
+	// 放在同一個交易,餘額和紀錄才會是同一個時間點的。
+	err := s.store.InTx(ctx, func(repo Repository) (err error) {
+		if history.Member, err = repo.GetMember(ctx, id); err != nil {
 			return err
 		}
-		var err error
-		entries, err = repo.ListPointEntries(ctx, id, pointEntryLimit)
+		if history.Entries, err = repo.ListPointEntries(ctx, id, pointEntryLimit); err != nil {
+			return err
+		}
+		history.Total, err = repo.CountPointEntries(ctx, id)
 		return err
 	})
-	return entries, err
+	if err != nil {
+		return domain.PointHistory{}, err
+	}
+	return history, nil
 }
 
 // LoyaltyRule 回傳目前的集點方案。
