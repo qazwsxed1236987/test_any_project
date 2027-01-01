@@ -11,6 +11,7 @@ const read = (path) => readFileSync(join(root, path), "utf8").replaceAll("\r\n",
 
 const END = "FLOW_RULES_END";
 const SETUP_LIMIT = 64 * 1024; // 雲端環境的啟動腳本檔案上限
+const CONTEXT_LIMIT = 10_000; // Hook 能帶入的字數上限,超過時 Claude 只會看到前 2,000 字的預覽
 const output = "dist/cloud-setup.sh";
 // 雲端啟動時讀這裡的最新規則;搬到別的 repo 時要一起改
 const RULES_URL = "https://raw.githubusercontent.com/qazwsxed1236987/test_any_project/main/flow/rules/global.md";
@@ -30,14 +31,17 @@ for (const [, plugin, role] of rules.matchAll(/`([a-z-]+):([a-z-]+)`/g)) {
   if (plugin !== name || !roles.includes(role)) problems.push(`規則引用的 ${plugin}:${role} 不存在`);
 }
 
-// Hook:指到的檔案存在,而且失敗時會擋下
-for (const { hooks } of JSON.parse(read("hooks/hooks.json")).hooks.PreToolUse) {
-  for (const hook of hooks) {
+// Hook:指到的檔案存在,而且把關失敗時會擋下
+for (const [event, groups] of Object.entries(JSON.parse(read("hooks/hooks.json")).hooks)) {
+  for (const hook of groups.flatMap((group) => group.hooks)) {
     const script = hook.args[0].replace("${CLAUDE_PLUGIN_ROOT}/", "");
     if (!existsSync(join(root, script))) problems.push(`Hook 指到不存在的檔案 ${script}`);
-    if (hook.onFailure !== "block") problems.push("Hook 必須設定 onFailure: block,否則出錯時會放行");
+    if (event === "PreToolUse" && hook.onFailure !== "block") problems.push("把關的 Hook 必須設定 onFailure: block,否則出錯時會放行");
   }
 }
+
+// 留 200 字給 hooks/rules.mjs 加的說明
+if (rules.length > CONTEXT_LIMIT - 200) problems.push(`規則有 ${rules.length} 字,超過外掛能帶入的上限`);
 
 if (rules.includes(END)) problems.push(`規則內不可出現 ${END},會提早結束啟動腳本`);
 const setup = `#!/bin/bash

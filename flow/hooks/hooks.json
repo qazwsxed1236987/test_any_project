@@ -1,6 +1,32 @@
 {
-  "description": "執行 git 與 gh 指令前的把關;檢查程式出錯時一律擋下",
+  "description": "對話開始時帶入全域規則;執行 git 與 gh 指令前把關,檢查程式出錯時一律擋下",
   "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "startup|clear|compact",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": ["${CLAUDE_PLUGIN_ROOT}/hooks/rules.mjs"],
+            "timeout": 15
+          }
+        ]
+      }
+    ],
+    "SubagentStart": [
+      {
+        "matcher": "^(?!(Explore|Plan|web-fetch|fork)$)",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": ["${CLAUDE_PLUGIN_ROOT}/hooks/rules.mjs"],
+            "timeout": 15
+          }
+        ]
+      }
+    ],
     "PreToolUse": [
       {
         "matcher": "^(Bash|PowerShell|mcp__.*(Bash|PowerShell).*|mcp__.*__(ctx_execute|ctx_batch|run_in_terminal|merge_pull_request|pull_request_review_write|[a-z_]*auto_merge|push_files|create_or_update_file|delete_file))$",
