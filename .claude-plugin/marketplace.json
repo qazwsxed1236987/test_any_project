@@ -1,6 +1,6 @@
 {
   "name": "snack-pos",
-  "description": "全域工作流程的試驗版本",
+  "description": "全域工作流程",
   "owner": { "name": "snack-pos" },
   "plugins": [
     {
